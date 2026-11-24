@@ -4,19 +4,19 @@
 #include <stdint.h>
 #include <string.h>
 
-int file_load(const char *path, FileData *out){
+static int file_load_impl(const char *path, FileData *out, bool quiet){
     if (path == NULL || out == NULL) return -1;
     // open file and read in binary
     FILE *file = fopen(path, "rb");
 
     if (file == NULL) {
-    perror(path);
-    return -1;
+        if (!quiet) perror(path);
+        return -1;
     }
 
     // move pointer to end of file; returns 0 on success
     if (fseek(file, 0, SEEK_END) != 0) {
-    perror("fseek");
+    if (!quiet) perror("fseek");
     fclose(file);
     return -1;
     }
@@ -25,7 +25,7 @@ int file_load(const char *path, FileData *out){
     long size = ftell(file);
 
     if (size < 0){
-        perror("ftell");
+        if (!quiet) perror("ftell");
         fclose(file);
         return -1;
     }
@@ -40,9 +40,9 @@ int file_load(const char *path, FileData *out){
 
     // return pointer to origin
     if (fseek(file, 0, SEEK_SET) != 0) {
-    perror("fseek");
-    fclose(file);
-    return -1;
+        if (!quiet) perror("fseek");
+        fclose(file);
+        return -1;
     }
 
     // allocate memory
@@ -71,7 +71,7 @@ int file_load(const char *path, FileData *out){
     
     // close the file
     if (fclose(file) != 0) {
-        perror("fclose");
+        if (!quiet) perror("fclose");
         free(buffer);
         return -1;
     }
@@ -84,6 +84,13 @@ int file_load(const char *path, FileData *out){
     return 0;
 }
 
+int file_load(const char *path, FileData *out){
+    return file_load_impl(path, out, false);
+}
+
+int file_load_quiet(const char *path, FileData *out){
+    return file_load_impl(path, out, true);
+}
 
 
 int file_split_lines(FileData *file){
@@ -96,7 +103,7 @@ int file_split_lines(FileData *file){
     }
 
     if (file->byte_count > 0 && file->bytes == NULL)
-    return -1;
+        return -1;
 
     if (file->byte_count == 0) { // empty file
         return 0;

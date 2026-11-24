@@ -1,0 +1,18 @@
+{
+  "git_version": "git version 2.47.3",
+  "date_utc": "2026-10-31T06:14:56.453399+00:00",
+  "system": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "timing_scope": "end-to-end subprocess CLI latency, includes process startup, file I/O, and diff formatting; exploratory",
+  "warmup": "one call before measurements",
+  "repeats": 5,
+  "case_names": [
+    "sparse_256",
+    "sparse_4096",
+    "sparse_16384",
+    "bulk_4096",
+    "bulk_16384",
+    "repeated_alphabet_4",
+    "tie_ambiguity"
+  ]
+}

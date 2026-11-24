@@ -25,6 +25,8 @@ typedef struct {
 } FileData;
 
 int file_load(const char *path, FileData *out); // gets bytes and byte count
+/* Same input and ownership semantics as file_load, without stderr writes. */
+int file_load_quiet(const char *path, FileData *out);
 
 int file_split_lines(FileData *file); // gets lines and line count
 

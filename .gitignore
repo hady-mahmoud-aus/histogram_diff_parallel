@@ -24,10 +24,7 @@ __pycache__/
 perf.data*
 
 # Non-code files
-*.md
-/references/
 Makefile
+cleanup.txt
 
 # Non-source code directories
-/tests/
-/benchmarks/

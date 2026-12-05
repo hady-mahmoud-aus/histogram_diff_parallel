@@ -1,28 +1,23 @@
-# Parallel Git Histogram Diff
+# Parallel File Version Management
 
-Standalone C/OpenMP implementation planned to parallelize **recursive subregions within one text-file comparison** while preserving Git-equivalent unified hunks. A Git external-diff adapter is planned; Git itself will not be patched.
+C/OpenMP study of intra-file Histogram Diff, inter-file diff batches and whole-file directory synchronization. Each parallel method is evaluated against its equivalent serial baseline.
 
-## Quick start (existing oracle)
+## Build and test
 
-Requires Python **3.9+** and Git on `PATH`:
+Linux/POSIX; C11 compiler with OpenMP, make, Python 3.9+, Git 2.47.3 (diff oracle), pkg-config and OpenSSL development headers.
 
-```bash
-python3 -m tests.baseline check
+```sh
+make                 # diff, batch and synchronization
+make test            # stored diff oracle and serial sync tests
+make -C directory_sync
 ```
 
-Oracle reference: Git **2.47.3**. See [EXPERIMENTS.md](EXPERIMENTS.md) before regenerating fixtures. A C compiler with OpenMP support is required once the implementation exists.
+The stored CRLF fixture has a known normalization issue; see the open items in [milestones.md](agents/milestones.md). Parallel sync tests and benchmark commands: [directory_sync/README.md](directory_sync/README.md). Synchronization is dry-run by default; applying can delete destination-only files.
 
-## Project files
+## Project layout
 
-| Path | Purpose |
-|---|---|
-| [milestones.md](milestones.md) | Weekly course requirements and approvals |
-| [PROJECT.md](PROJECT.md) | Scope, design, project-level progress |
-| [EXPERIMENTS.md](EXPERIMENTS.md) | Correctness, performance protocol, and evidence |
-| [AGENTS.md](AGENTS.md) | Main/subagent workflow and verification gate |
-| `src/` | Planned C implementation |
-| `tests/` | Fixtures, oracle, checker |
-| `benchmarks/` | Benchmark runner and raw results |
-| `references/` | Course PDF, literature review, project definition |
-
-**Implementation status:** consult [PROJECT.md](PROJECT.md#progress-tracker); do not assume the historical snapshot reflects newer chat work.
+- `src_serial/`, `src/`: serial and OpenMP Histogram Diff.
+- `tests/`, `benchmarks/`: Git oracle, fixtures and M4 batch runner.
+- `directory_sync/`: serial and OpenMP whole-file synchronization.
+- `agents/`: [agent rules](agents/AGENTS.md), [milestones](agents/milestones.md), [design](agents/PROJECT.md), [evidence](agents/EXPERIMENTS.md), [paper outline](agents/OUTLINE.md).
+- `references/`: course requirements and literature.

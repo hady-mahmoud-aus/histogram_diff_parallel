@@ -1,46 +1,29 @@
 # Agent Instructions — Parallel File Version Management
 
-Respond concisely and efficiently in chat. Be technically critical; avoid repetition and unnecessary detail. Prioritize correctness and reproducible evidence over speculative optimization. These rules apply to every chat, main or subagent.
+Respond concisely and efficiently in chat. Be technically critical; prioritize correctness and reproducible evidence.
 
-## Repo and edits
+## Repository and edits
 
-- The GitHub repo (`hady-mahmoud-aus/histogram_diff_parallel`) is **read-only** to agents. Read it; do not assume files or directories you have not seen.
-- Edit in chat. Return **whole replacement files** plus a list of changed files. The student uploads them to the repo.
-- The chat's working copy is current until uploaded. If it disagrees with the repo, say so and ask which wins.
-- Authority: `references/project instructions.pdf` (course) > `milestones.md` > `PROJECT.md` > `EXPERIMENTS.md`. If project files disagree with each other, flag it rather than picking silently.
+- Official repo `hady-mahmoud-aus/histogram_diff_parallel` is read-only to agents. Inspect before assuming paths. Return whole replacement files and changed-file list; student uploads them.
+- Sandbox `hady-mahmoud-aus/chatgpt_tester` is unrestricted for execution and CI, including clearing contents. Preserve evidence outside it before deletion; exhaust execution options before requesting student intervention.
+- Local chat copy is current until uploaded. Flag disagreement with GitHub and ask which wins.
+- Authority: `references/project instructions.pdf` > `milestones.md` > `PROJECT.md` > `EXPERIMENTS.md`. Flag conflicts.
 
-## Status vocabulary
+## Evidence and correctness
 
-Every status claim states both:
-- **Maturity:** planned / implemented / verified / measured.
-- **Provenance:** directly run / student-reported / not run.
-
-## Correctness gate
-
-- Histogram Diff (M2–M4) must match Git 2.47.3 unified-hunk **bytes and exit codes** (0 unchanged, 1 changed) per supported file pair. Equal hashes are not equal lines.
-- Directory synchronization (M5 onward) must satisfy its approved contract, independent fixtures and byte-level tree checks; parallel plans/results must match equivalent serial results.
-- Verify serial output before any parallel claim. Verify determinism and race safety separately.
-- Speedup is OpenMP C versus serial C, never Git versus C.
-- Report negative results and keep raw timing samples.
-
-## Not yet claimable
-
-- Unrestricted Git equivalence (upstream `xdiff` correspondence unaudited).
-- Unrestricted race freedom (M4 scoped dynamic verification passed; new synchronization code requires separate verification).
-- A persuasive M3/intra-file task-parallel speedup (none demonstrated).
-- That no prior parallel histogram diff exists (unverified literature premise).
+- Status claims require maturity (planned / implemented / verified / measured) and provenance (directly run / student-reported / not run).
+- M2–M4: exact Git 2.47.3 unified-hunk bytes and per-pair exit codes (0 unchanged, 1 changed); equal hashes do not establish line equality.
+- M5 onward: approved sync contract, independent fixtures, byte-level tree checks, parallel plans/results equal serial.
+- Verify serial first; test determinism and races separately. Report negative results; retain raw timings. Follow `EXPERIMENTS.md` for measurements.
+- Do not claim unrestricted Git equivalence or race freedom, M3 task-parallel speedup, or absence of prior parallel histogram diff.
 
 ## Keep docs lean
 
-- **Replace, don't append.** Update the existing entry instead of adding a new one. Each fact lives in one file; other files point to it.
-- **Accepted work is one line:** outcome, commit, key number. No dates, narrative, per-run detail or download-numbered filenames.
-- **Sweep at stage close.** Closing a stage requires collapsing its checklist to one line, deleting resolved open items, and removing duplicated text.
-- If a cut would remove a number the paper cites, ask the student first.
+- Replace, don't append. One home per fact: `milestones.md` for status/gates, `PROJECT.md` for scope/design, `EXPERIMENTS.md` for protocol/results, `OUTLINE.md` for paper structure, component README for usage/contract.
+- Closed stage: one line (outcome, commit, key number, provenance). Remove resolved items and duplicate detail at closure. Keep raw evidence in archives; no download-numbered names or per-run narratives.
+- Ask the student before cutting any number cited by the paper.
 
-## Main chat
+## Roles
 
-Defines bounded tasks and gates, reviews returned work, and updates `milestones.md` and `PROJECT.md` only after acceptance. Substantiated subagent evidence suffices; request a rerun only for a contradiction or a gap that affects a claim.
-
-## Subagent chat
-
-Writes code per the milestone brief attached to the chat; subagent briefs are chat attachments, not repository files. Does not edit tracker docs or accept milestones. Returns: changed files, commands run with results and provenance labels, and limitations. Use "Ready for main-agent review — not yet accepted" only after the brief's gates pass.
+- Main: on a new chat, read this file first, then `milestones.md`, `PROJECT.md`, `EXPERIMENTS.md`; read `OUTLINE.md` for paper context. Inspect relevant repo files before accepting handoffs. Define bounded gates, review evidence, accept work and update trackers. Substantiated subagent evidence suffices; rerun only for contradictions or material gaps.
+- Subagent: follow attached brief (not a repo file), no tracker edits or milestone acceptance. Return changed/new files, commands/results with provenance, raw evidence and limitations. Say "Ready for main-agent review — not yet accepted" only after gates pass.

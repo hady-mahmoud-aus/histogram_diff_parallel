@@ -24,7 +24,6 @@ __pycache__/
 perf.data*
 
 # Non-code files
-Makefile
 cleanup.txt
 
 # Non-source code directories

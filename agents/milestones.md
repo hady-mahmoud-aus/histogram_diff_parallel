@@ -11,47 +11,19 @@ Course: `references/project instructions.pdf` (§ references). Checkboxes are ma
 - [x] **M5 — Serial directory synchronization**: `1b2acf1`; 282 strict/sanitizer invocations passed (verified/measured, subagent directly run).
 - [x] **M6 — Parallel directory synchronization**: `0c36150` (M6 files), CI `6880586`; best four-thread wall speedup 2.43× (verified/measured, subagent directly run).
 - [x] **M7 — Scheduling and performance evaluation**: `e51d019` (reviewed official snapshot), primary CI `fe922ad`; best four-thread wall speedup 2.34×; M6 retained (verified/measured, subagent directly run; main reviewed CI logs and hashes).
+- [x] **M7.5 — Desktop interface**: `a12c813` (reviewed official snapshot), CI `4e58faa`; 4/4 Tk suites, 51 real CLI invocations (verified, subagent directly run; main reviewed code, CI and hashes).
+- [x] **Independent reproducibility audit**: CI `0bed80f`; clean build, 120/120 exact Git comparisons, serial/parallel synchronization suites and M7 raw-statistics verification passed (main-agent executed via CI); see `EXPERIMENTS.md`.
 
-## Open stages
+## Remaining deliverables
 
-### Week 9 — Baseline & protocol (§9)
-- [ ] Document accessible inputs/datasets (manifest: source, revisions, paths, sizes, hashes).
-- [ ] Document hardware/software environment and reproducible baseline results.
-- [ ] Strong published baseline: propose N/A (Git is the reference; no published parallel histogram diff to reproduce). Needs approval.
-
-### M7.5 — Desktop interface (current; planned/not run)
-- [ ] Issue a bounded GUI brief; verify preview, deletion confirmation, serial/parallel apply, errors and responsive UI on supported POSIX systems.
-
-### Week 12 — Demonstration & complete experiments (§12)
-- [ ] Live parallel demonstration and correctness evidence; final race-gate disposition.
-- [ ] Credible baselines, Git-hunk agreement (M3/M4), directory-sync correctness (M5/M6), ablations, final results.
-- [ ] Times, speedup, efficiency, scaling, throughput; synchronization/utilization costs (or N/A).
-- [ ] Profile-led pre/post comparison and regressions (M7).
-- [ ] Final figures, tables, interpretation draft.
-
-### M8 / Week 13 — Paper & reproducibility (§13)
-- [ ] Single IEEE-style paper linking intra-file results, inter-file bridge and directory synchronization; see `OUTLINE.md`.
-- [ ] Suitable comparisons and statistics; report course novelty requirement disposition separately (see course-wide sign-off).
-- [ ] Reproducibility package: code, versions, build/run instructions, inputs, scripts, environment.
-- [ ] Every result traces to code, configuration and raw evidence.
+### M8 / Week 13 — Paper & reproducibility (§§9, 12–13; current)
+- [ ] Complete the IEEE-style manuscript; track sections in `OUTLINE.md`.
+- [ ] Document datasets, environment, matched baselines, validation, metrics, scheduling, ablations, figures and limitations using `EXPERIMENTS.md`.
+- [ ] Finalize reproducibility package: code revisions, build/run instructions, inputs, scripts, environment and evidence provenance.
 
 ### Week 14 — Presentation (§14)
-- [ ] Motivation, gap, method, parallel strategy, results, limitations, future work.
+- [ ] Present motivation, gap, method, parallel strategy, results, limitations and future work; demonstrate the parallel application.
 
-### Course-wide sign-off (§§2, 4–5, 15–16)
-- [ ] Domain-specific novelty, not OpenMP alone: student reports professor-directed pivot; no separate novelty study planned, formal waiver/disposition not independently verified.
-- [ ] Decomposition, dependencies, granularity, load balance, synchronization and bottlenecks explained.
-- [ ] Correctness, novelty and performance supported beyond speedup alone.
-- [ ] Substantial contribution from every member; can answer problem, innovation, evidence, parallel benefit.
-
-## Open items
-
-| Item | Needed to resolve |
-|---|---|
-| Upstream `xdiff` correspondence unaudited (literature `c514088…` vs Git 2.47.3 `a52a24e…`) | Audit, or keep the "no unrestricted equivalence" restriction |
-| Historical 160 cases not established against C | Locate and run or formally retire them |
-| M3 raw evidence not in repo (student holds archive) | Push it, or accept that M3 numbers are not reproducible from the repo |
-| M4 tested-source correspondence and raw evidence | Three changed files committed in `55b9dc6`; match against tested archive and preserve/publish raw evidence |
-| Committed `crlf` fixture is LF-normalized, so oracle scores 23/24 on a fresh clone | Add `.gitattributes` (`tests/fixtures/** -text`) and recommit fixtures |
-| M5–M7 evidence archives not in official repo | Preserve/publish raw evidence |
-| Independent main-agent verification | One oracle rerun and raw-data spot check before the paper; root Makefile build not independently exercised |
+### Course-wide sign-off (§§2, 4–5, 9, 15–16)
+- [ ] Confirm course disposition of the published-baseline and domain-specific novelty requirements with the instructor. Git 2.47.3 is the correctness reference; matched serial C is the speedup baseline. The professor-directed pivot is student-reported.
+- [ ] Demonstrate each member's substantial contribution and understanding of the problem, innovation, evidence and parallel benefit.

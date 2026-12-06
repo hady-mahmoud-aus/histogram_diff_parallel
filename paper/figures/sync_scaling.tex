@@ -1,0 +1,65 @@
+\begin{tikzpicture}
+    \begin{axis}[
+        width=\columnwidth,
+        height=5.2cm,
+        xlabel={Requested OpenMP threads},
+        ylabel={Speedup},
+        xmin=0.8, xmax=8.3,
+        ymin=0, ymax=3,
+        xtick={1,2,4,8},
+        ytick={0,0.5,1,1.5,2,2.5,3},
+        tick label style={font=\scriptsize},
+        label style={font=\footnotesize},
+        ymajorgrids,
+        grid style={gray!20},
+        legend columns=2,
+        legend style={
+            font=\scriptsize, draw=none,
+            at={(0.5,-0.27)}, anchor=north
+        },
+        every axis plot/.append style={
+            thick, mark size=1.8pt
+        }
+    ]
+
+        \addplot[gray, densely dashed, forget plot]
+            coordinates {(1,1) (8,1)};
+
+        \addplot[black, mark=o, densely dotted]
+            coordinates {
+                (1,0.9324)
+                (2,0.9369)
+                (4,0.8988)
+                (8,0.8001)
+            };
+        \addlegendentry{Tiny unchanged}
+
+        \addplot[black, mark=square*, dashed]
+            coordinates {
+                (1,0.9807)
+                (2,1.4359)
+                (4,1.6590)
+                (8,1.5993)
+            };
+        \addlegendentry{Many unchanged}
+
+        \addplot[black, mark=triangle*, dashdotted]
+            coordinates {
+                (1,0.9652)
+                (2,1.6768)
+                (4,2.0995)
+                (8,2.4365)
+            };
+        \addlegendentry{Many changed}
+
+        \addplot[black, mark=*, solid]
+            coordinates {
+                (1,1.0014)
+                (2,1.6967)
+                (4,2.3398)
+                (8,2.5320)
+            };
+        \addlegendentry{Larger skewed}
+
+    \end{axis}
+\end{tikzpicture}

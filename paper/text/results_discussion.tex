@@ -1,0 +1,281 @@
+\section{Results and Discussion}
+\label{sec:results}
+
+\subsection{Correctness Validation}
+
+The original serial and intra-file OpenMP evaluations reported
+9,211 and 9,649 exact Git comparisons, respectively, with no
+mismatches. The latter included repeated executions and
+sanitizer-instrumented tests. The inter-file evaluation extended
+coverage to 2,025 supported file pairs and three error entries,
+performing 289,146 pair checks with no reported mismatches.
+All supported comparisons preserved the expected unified-hunk
+bytes and per-pair exit statuses.
+
+For directory synchronization, the serial suite passed 282
+strict-build and sanitizer invocations. The parallel
+implementation passed 5,676 invocations, and the extended
+evaluation of scheduling and research variants passed 22,560
+oracle invocations. Parallel plans and manifests matched the
+serial reference, and independent checks confirmed the resulting
+directory structure and file bytes. The desktop interface passed
+four test suites involving 51 CLI invocations, including three
+expected failures.
+
+The accepted LLVM/Archer campaigns reported no races in 240
+inter-file, 72 synchronization, and 468 extended synchronization
+application runs. Injected-race and race-free controls passed
+in each campaign. Earlier intra-file race-instrumentation
+attempts were inconclusive. These counts represent scoped test
+coverage, not a proof of race freedom.
+
+A subsequent independent audit passed 120 fresh Git comparisons
+across the committed fixtures and both C implementations,
+repeated the directory synchronization oracle, and reproduced
+the extended evaluation's wall-time medians and IQRs from all
+retained timing samples.
+
+\subsection{Intra-File Performance and Bottlenecks}
+
+No tested intra-file configuration that created recursive tasks
+outperformed the serial partitioning core. The highest measured
+speedup was $1.085\times$ at two threads on a 4,096-line
+sparse-edit workload, but no tasks were generated in that
+execution. Across the eight workloads, the best four-thread
+speedups ranged from $0.053\times$ to $0.932\times$.
+One-thread speedups ranged from $0.511\times$ to $0.957\times$,
+indicating appreciable parallel-runtime overhead even without
+concurrent execution.
+
+Profiling attributed 93--99\% of the measured core time to
+occurrence-index construction and anchor search. These
+operations must precede the creation of each pair of child
+subproblems. Moreover, many tested inputs did not produce two
+siblings satisfying the task cutoff. The combination of limited
+available concurrency and task-management overhead prevented
+a demonstrated break-even point. In one profiled execution,
+file preparation required 63.94~ms compared with 1.96~ms for
+the partitioning core, illustrating the additional restriction
+imposed by the narrow parallelization boundary.
+
+\subsection{Inter-File Performance}
+
+Table~\ref{tab:batch_speedup} compares the four-thread batch
+modes against the matched serial batch. Inter-file parallelism
+improved performance for every multi-pair workload, whereas
+a single pair incurred runtime overhead without exposing
+inter-file concurrency. The largest observed speedup was
+$2.62\times$ for the task-positive batch under dynamic
+scheduling. The corresponding intra-file result was only
+$1.04\times$, providing no persuasive evidence of a useful
+intra-file gain.
+
+\begin{table}[t]
+    \caption{Four-thread batch wall-time speedups.}
+    \label{tab:batch_speedup}
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        Workload (pairs) & Intra & Static & Dynamic \\
+        \midrule
+        Uniform (1)        & 0.72 & 0.70 & 0.68 \\
+        Uniform (100)      & 0.41 & 1.32 & 1.37 \\
+        Uniform (1000)     & 0.36 & 1.94 & 2.17 \\
+        Skewed (1000)      & 0.48 & 1.20 & 2.55 \\
+        Repository (100)   & 0.61 & 1.56 & 1.64 \\
+        Task-positive (10) & 1.04 & 2.07 & 2.62 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The advantage is consistent with the broader parallelization
+boundary of Section~\ref{sec:inter_file}: preparation,
+partitioning and formatting all become distributable. The
+primary batch workloads generated no intra-file tasks, while
+the supplementary workload exercised actual recursive task
+creation. The results therefore distinguish the availability
+of useful independent comparisons from the overhead of merely
+establishing an OpenMP team.
+
+\subsection{Directory Synchronization Performance}
+
+The initial serial evaluation identified copying as the
+dominant cost for all-changed trees and content comparison
+as a major cost for unchanged or large-file workloads. The
+first parallel evaluation achieved a maximum four-thread
+wall-time speedup of $2.43\times$; the subsequent extended
+evaluation achieved $2.34\times$ on a separate runner. These
+are within-campaign ratios, not a comparison of absolute
+execution times between hosts.
+
+Table~\ref{tab:sync_speedup} reports the fastest observed
+four-thread configuration for each extended workload. Nine
+of the ten workloads improved over serial execution. The
+maximum speedup, obtained with 512 skewed files and half
+modified, reduced median wall time from 167.974 to
+71.789~ms, corresponding to 58.5\% efficiency and
+458.8~MiB/s of processed source data. The tiny unchanged
+tree remained slower than serial. For the tested unchanged
+small-file workloads, the observed break-even lies between
+16 and 512 files; a precise threshold cannot be inferred.
+
+\begin{table}[t]
+    \caption{Best observed four-thread synchronization results.
+    Times are medians with IQR in parentheses (ms).
+    Schedules D and G denote dynamic and guided, with chunk size
+    indicated by the suffix.}
+    \label{tab:sync_speedup}
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{2.5pt}
+    \begin{tabular}{@{}lrrcr@{}}
+        \toprule
+        Workload & Serial & Parallel & Sched. & $S(4)$ \\
+        \midrule
+        Tiny unchanged  & 3.72 (0.21)    & 4.08 (0.16)   & G8 & 0.91 \\
+        Many unchanged  & 24.80 (0.31)   & 14.86 (0.14)  & D4 & 1.67 \\
+        Many sparse     & 36.00 (1.31)   & 20.34 (0.51)  & G1 & 1.77 \\
+        Many changed    & 201.29 (7.66)  & 90.78 (2.88)  & G1 & 2.22 \\
+        Few large       & 26.89 (0.69)   & 12.74 (1.17)  & D1 & 2.11 \\
+        Mixed half      & 43.89 (3.06)   & 21.04 (0.50)  & D1 & 2.09 \\
+        Larger uniform  & 467.56 (12.37) & 209.93 (2.56) & G8 & 2.23 \\
+        Larger skewed   & 167.97 (6.01)  & 71.79 (2.91)  & D1 & 2.34 \\
+        High file count & 263.11 (4.75)  & 130.65 (2.73) & G1 & 2.01 \\
+        Mixed binary    & 67.36 (2.32)   & 29.93 (1.33)  & D1 & 2.25 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Figure~\ref{fig:sync_scaling} illustrates scaling under a
+fixed dynamic schedule. One-thread relative times across
+the extended evaluation ranged from 0.981 to 1.080,
+indicating substantially smaller overhead than in the
+intra-file core experiments, although the timing boundaries
+differ. Eight requested threads achieved a maximum speedup
+of $2.72\times$ with guided scheduling on the all-changed
+workload, but exceeded the reported logical CPU count.
+Eight threads did not consistently improve on four,
+particularly for unchanged workloads.
+
+\begin{figure}[t]
+    \centering
+    \input{figures/sync_scaling.tex}
+    \caption{Synchronization speedup under dynamic scheduling with
+    chunk size one. The horizontal reference denotes serial parity;
+    eight threads oversubscribe the reported four logical CPUs.}
+    \label{fig:sync_scaling}
+\end{figure}
+
+\subsection{Scheduling and Load Balancing}
+
+Dynamic scheduling was particularly effective for skewed
+workloads. In the 1,000-pair skewed batch, four-thread
+speedup increased from $1.20\times$ with static scheduling
+to $2.55\times$ with dynamic scheduling. Similarly, on the
+larger skewed synchronization tree, static, dynamic and
+guided scheduling achieved $1.63\times$, $2.34\times$ and
+$1.65\times$, respectively, using their primary chunk
+configurations.
+
+Changing the static chunk size to eight increased the
+latter workload's speedup to $2.25\times$, consistent with
+the periodic distribution of large files. Increasing dynamic
+chunk sizes to four or sixteen yielded approximately
+$2.27\times$ in both cases. By contrast, on the uniform
+512-file unchanged tree, the seven tested four-thread
+scheduling configurations produced similar speedups of
+$1.65\times$--$1.67\times$. Guided scheduling gave the best
+observed result on the all-changed tree. Thus, scheduling
+effectiveness depends on the distribution of file sizes and
+operation costs; no policy dominated all workloads.
+
+\subsection{Stage Ablation and Optimization}
+
+Table~\ref{tab:stage_ablation} reports the four-thread
+dynamic-scheduling ablations. In each variant, the two
+remaining OpenMP regions were serialized rather than removed.
+For unchanged files, parallel content classification and
+verification contributed most, while parallel copying alone
+introduced overhead. For all-changed files, copying was the
+dominant contributor: its isolated speedup was approximately
+$1.90\times$, compared with $2.10\times$ when all stages
+were enabled under the same schedule. On the larger skewed
+workload, the combined configuration outperformed every
+individual ablation.
+
+\begin{table}[t]
+    \caption{Stage-ablation wall-time speedups at four threads
+    (dynamic, chunk one).}
+    \label{tab:stage_ablation}
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        Workload & Content & Copy & Verify & All \\
+        \midrule
+        Many unchanged & 1.28 & 0.95 & 1.15 & 1.66 \\
+        Many changed   & 1.01 & 1.90 & 1.02 & 2.10 \\
+        Larger skewed  & 1.17 & 1.55 & 1.04 & 2.34 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The phase measurements support this interpretation. For the
+all-changed workload, median apply time decreased from
+174.67~ms in the serial implementation to 74.40~ms with
+four-thread guided scheduling. In the larger skewed workload,
+dynamic scheduling reduced median content time from 36.83 to
+11.33~ms and apply time from 109.60 to 45.98~ms. Stage
+speedups are not additive, and the phase medians need not
+sum to the wall-time median.
+
+In a separate candidate evaluation, bypassing parallel content
+and verification regions for small workloads and skipping empty
+copy regions reduced the target dynamic four-thread median from
+4.137 to 3.975~ms, a 3.9\% reduction. This fell below the
+predefined 10\% adoption criterion, and the original parallel
+synchronization backend was retained.
+
+\subsection{Comparative Analysis of Parallelization Granularity}
+
+Recursive intra-file decomposition preserves the required diff
+semantics but exposes work only after anchor selection and only
+when both resulting ranges satisfy the task cutoff. Independent
+file-pair decomposition removes this dependence on recursion
+shape and also distributes file preparation. Directory
+synchronization exploits similarly independent file-level
+operations but retains serial topology and state-management
+stages and introduces contention for shared I/O resources.
+
+The results support coarser-grained parallelism for the
+evaluated workloads: intra-file tasks produced no demonstrated
+core speedup, whereas inter-file comparison and directory
+synchronization produced substantial wall-time reductions.
+These observations concern the available concurrency and
+parallelization boundaries of the tested implementations,
+rather than a universal ranking of the algorithms or their
+absolute execution times.
+
+\subsection{Limitations and Threats to Validity}
+
+The correctness results are restricted to the specified Git
+options, supported text inputs, and stable POSIX directory
+trees. The race tests cover exercised schedules and inputs
+only. Performance measurements use virtualized environments
+with warm-biased caches and shared storage; cold-cache behavior,
+physical-disk variability, native Windows performance, and
+larger hardware allocations remain uncharacterized.
+Repository-derived diff workloads have limited diversity,
+and synchronization workloads are synthetic.
+
+The intra-file measurements and initial serial synchronization
+results are historical report-derived evidence, as are the
+inter-file performance statistics. The extended synchronization
+raw timing summaries were independently audited, but historical
+performance was not independently rerun. Reported median
+differences and IQRs are descriptive rather than formal tests
+of statistical significance. Synchronization costs were not
+isolated from other runtime overheads, and processed-source
+throughput should not be interpreted as physical storage
+bandwidth.

@@ -1,0 +1,71 @@
+\documentclass[conference]{IEEEtran}
+
+\input{commands}
+
+\begin{document}
+
+\title{Parallelization Granularity in File Version Management: From Histogram Diff to Directory Synchronization}
+
+\input{authors.tex}
+
+\maketitle
+
+\begin{abstract}
+File version management involves computationally intensive
+comparisons and file operations whose parallelization
+effectiveness depends on the granularity of independent work.
+Although Histogram Diff exposes recursive subproblems,
+the performance benefit of parallelizing these subproblems
+remains uncertain. This study investigates three levels of
+shared-memory parallelism using C and OpenMP: recursive
+intra-file Histogram Diff, independent inter-file comparisons,
+and whole-file directory synchronization. Each approach is
+evaluated against an equivalent serial implementation using
+correctness testing, performance measurements, and profiling.
+Histogram Diff outputs are validated against Git 2.47.3
+under fixed comparison options, while directory synchronization
+is validated through independent checks of file contents,
+synchronization plans, and version manifests. The intra-file
+evaluation demonstrates no core speedup when recursive tasks
+are created, with occurrence-index construction and anchor
+selection accounting for 93--99\% of profiled core execution
+time. In contrast, inter-file comparison achieves a maximum
+observed four-thread wall-time speedup of $2.62\times$,
+while directory synchronization achieves $2.34\times$ in
+the extended evaluation. Scheduling and stage-ablation
+experiments further demonstrate the influence of workload
+imbalance and operation costs on parallel performance.
+These findings indicate that coarser-grained decomposition
+provides more effective concurrency for the evaluated
+workloads while preserving the required comparison and
+synchronization semantics.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Histogram Diff, OpenMP, parallel computing,
+file synchronization, task granularity
+\end{IEEEkeywords}
+
+
+\input{text/introduction.tex}
+
+\input{text/related_works.tex}
+
+\input{text/intra_file.tex}
+
+\input{text/inter_file.tex}
+
+\input{text/directory.tex}
+
+\input{text/experimental_setup.tex}
+
+\input{text/results_discussion.tex}
+
+\input{text/conclusion.tex}
+
+\FloatBarrier
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

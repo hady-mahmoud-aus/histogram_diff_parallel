@@ -1,0 +1,51 @@
+\section{Parallel Directory Synchronization}
+\label{sec:directory_sync}
+
+\subsection{System Requirements and Architecture}
+
+The inter-file decomposition of Section~\ref{sec:inter_file} is extended to one-way directory synchronization, where independent file operations coexist with dependencies imposed by the directory hierarchy. Unlike Histogram Diff, synchronization operates on whole-file contents, including binary data, rather than line-based edit scripts. The source tree is authoritative, and a successful apply operation makes the destination match its relative paths, entry types and regular-file bytes, including empty directories.
+
+The C11/POSIX implementation assumes stable, nonhostile trees with existing, disjoint roots and a version manifest outside both trees. Metadata replication, symbolic links, special files, historical restoration, rename detection and bidirectional synchronization are outside the supported contract. The command-line interface separates plan-only execution from explicit application. Figure~\ref{fig:directory_stages} shows the execution stages and their parallelization boundaries.
+
+\begin{figure}[t]
+    \centering
+    \input{figures/directory_stages.tex}
+    \caption{Synchronization stages in the OpenMP backend. Shaded stages use file-level worksharing; unshaded stages execute serially. Plan-only execution terminates after plan emission.}
+    \label{fig:directory_stages}
+\end{figure}
+
+\subsection{File Comparison and Version Tracking}
+
+Directory traversal constructs inventories sorted by relative path. Every source regular file is streamed through SHA-256 using OpenSSL. A missing destination file requires a copy; an existing file with a different size or unequal bytes requires an update. Equal-sized files are compared directly, rather than assuming equality from a digest. Unchanged files are skipped.
+
+The persistent manifest stores the canonical root paths and a sorted record of each source regular file's relative path, size and SHA-256 digest. Comparison with the previous manifest identifies new, changed and removed source files independently of the destination's current contents. A checksum detects accidental manifest corruption. The manifest records only the most recently committed source state, not historical file contents, and does not replace destination comparison.
+
+\subsection{Serial Synchronization Baseline}
+
+The serial backend performs traversal, manifest validation, content classification and deterministic plan generation before modifying the destination. The plan lists source operations in ascending path order, destination-only removals in descending path order, and version events in ascending path order. Paths are encoded in hexadecimal to preserve arbitrary supported POSIX path bytes in the output.
+
+On apply, the serial backend processes directory creation and file copies in source path order, ensuring that parent directories precede their descendants. Obsolete destination entries are then removed in reverse path order, so children are removed before their parents. A final traversal checks structure, sizes and file contents before the new manifest is published. This backend provides the reference for both correctness and performance comparisons.
+
+\subsection{OpenMP Parallelization Strategy}
+
+The OpenMP backend preserves the serial plan and manifest semantics but introduces three separate \texttt{parallel for} regions with \texttt{schedule(runtime)} \cite{openmp52}:
+
+\begin{itemize}
+    \item \emph{Content classification:} hash source files and compare equal-sized source--destination pairs independently.
+    \item \emph{Copy/update:} transfer files requiring modification after all required directories have been created serially.
+    \item \emph{Verification:} compare corresponding file contents after serial removal of obsolete entries and validation of the final directory structure.
+\end{itemize}
+
+Each worksharing loop iterates over the source inventory, skipping entries that do not require its operation. The worker-local streaming buffers and digest contexts avoid shared mutable I/O state; operation results and errors are recorded in distinct entry slots. Directory traversal, topology changes, plan emission and manifest publication remain serial. Static, dynamic and guided scheduling can be selected through the OpenMP runtime. Workload imbalance depends on file sizes and operation types, while concurrent I/O competes for shared storage bandwidth. These constraints add storage and file-publication costs to file-level scheduling.
+
+\subsection{Synchronization, Correctness and Failure Handling}
+
+Preflight checks reject unsupported entries, overlapping or aliased directories, file--directory type conflicts and invalid manifests before destination mutation. Parallel regions complete before their results are inspected in path order and the next dependent stage begins. Consequently, failed content checks prevent application, and failed copies prevent subsequent removals and manifest publication.
+
+Copies are written to same-directory temporary files, flushed, synchronized with \texttt{fsync} and published by rename. Parallel workers reserve temporary names exclusively and exclude planned source paths to avoid collisions with legitimate targets. File replacement does not overwrite the contents of an existing hard-linked inode. After successful structural and byte-level verification, the manifest is published by the same temporary-file and rename mechanism; an unchanged manifest is left untouched. Failures before publication preserve the previous manifest but may leave partial destination changes. Thus, atomic replacement of individual files does not imply whole-tree atomicity, rollback or crash durability.
+
+\subsection{Desktop Interface}
+
+A Python/Tkinter desktop interface provides a demonstration layer over the two command-line backends without changing their algorithms. It exposes the source, destination, external manifest, execution mode, and parallel thread and scheduling settings. The interface decodes the plan, separates filesystem operations from version events, and requires an identical re-preview followed by explicit confirmation of the destination and deletion count before applying changes.
+
+Backend invocations run without a shell in a background thread, with results delivered to the Tk event loop through a queue. The interface reports exit status, diagnostics and CLI elapsed time. Preview and application are not a single atomic operation; the stable-tree assumption therefore remains necessary. Performance evaluation uses the command-line backends directly, excluding GUI overhead.

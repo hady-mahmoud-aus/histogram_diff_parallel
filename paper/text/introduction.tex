@@ -1,0 +1,75 @@
+\section{Introduction}
+\label{sec:introduction}
+
+File version management relies on identifying changes
+between file versions and maintaining consistent copies
+of directory trees. These operations are central to
+software development and local data management.
+As file sizes and collection sizes increase, the
+computational cost of comparison and the cost of file
+operations motivate the use of multicore processors.
+However, parallel execution must preserve comparison
+semantics and the consistency of synchronized data.
+The choice of diff algorithm is particularly important
+because different algorithms can produce different
+representations of the same changes \cite{nugroho2020}.
+
+Histogram Diff, available in Git, identifies matching
+regions using low-occurrence common lines
+\cite{git_diff,jgit_histogram}. Each selected anchor
+divides the remaining comparison into independent
+subproblems, suggesting an opportunity for recursive
+task parallelism. The Git and JGit implementations
+examined in this study process these subproblems
+sequentially
+\cite{git_histogram_source,jgit_histogram_source}.
+To the best of our knowledge, no prior published work
+or publicly documented implementation has parallelized
+this recursive decomposition within an individual
+Histogram Diff comparison. The central research
+question is whether this independence provides
+sufficient useful concurrency to offset the costs
+of task creation and synchronization, and how its
+effectiveness compares with coarser-grained
+parallelization.
+
+This study investigates three levels of shared-memory
+parallelism using C and OpenMP \cite{openmp52}:
+recursive regions within a single file comparison,
+independent comparisons across a batch of file pairs,
+and independent file operations during one-way
+directory synchronization. The principal contributions
+are:
+
+\begin{itemize}
+    \item An intra-file parallel formulation of
+    Histogram Diff using recursive OpenMP tasks,
+    with deterministic output targeting Git 2.47.3
+    under fixed comparison options.
+
+    \item A matched inter-file comparison framework
+    that distributes independent file-pair operations
+    without changing the underlying diff algorithm.
+
+    \item A local directory synchronization system
+    that parallelizes content classification, copying,
+    and verification while preserving deterministic
+    plans and version-state semantics.
+
+    \item An experimental evaluation of correctness,
+    task granularity, scheduling, and performance
+    against equivalent serial C baselines, including
+    an analysis of the limitations of recursive
+    task parallelism.
+\end{itemize}
+
+The results show no demonstrated intra-file core
+speedup for configurations that create recursive
+tasks. In contrast, inter-file comparison achieved
+a maximum observed four-thread wall-time speedup
+of $2.62\times$, while directory synchronization
+achieved $2.34\times$ in the extended evaluation.
+These results are measured against their respective
+serial baselines and indicate that coarser-grained
+decomposition can provide more effective concurrency
+for the evaluated workloads.

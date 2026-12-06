@@ -1,15 +1,20 @@
 """Tk wrapper for the existing POSIX parsync CLIs."""
+import base64
+import ntpath
 import os
+import platform
 import queue
 import re
+import shutil
 import subprocess
 import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 BACKENDS = Path(__file__).resolve().parent.parent
+PICKER_TIMEOUT = 120  # seconds
 WARNING = ("Keep source, destination and manifest stable throughout preview/apply. "
            "Preview and apply are not atomic; a failed apply may leave partial changes.")
 
@@ -48,6 +53,91 @@ def escaped(path):
     return repr(path)
 
 
+def available_threads():
+    """Logical CPUs visible to this process (affinity-aware on Linux)."""
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        return os.cpu_count() or 1
+
+
+def windows_picker_available():
+    wsl = ("microsoft" in platform.release().lower()
+           or bool(os.environ.get("WSL_INTEROP")))
+    return bool(wsl and shutil.which("powershell.exe") and shutil.which("wslpath"))
+
+
+def windows_to_linux(path):
+    """Convert a selected Windows path, without shell parsing or normalization."""
+    drive, tail = ntpath.splitdrive(path)
+    if drive.startswith("\\\\"):
+        parts = drive.lstrip("\\").split("\\")
+        if len(parts) == 2 and parts[0].lower() in ("wsl$", "wsl.localhost"):
+            distro = os.environ.get("WSL_DISTRO_NAME", "")
+            if not distro or parts[1].casefold() != distro.casefold():
+                raise ValueError("Select a path in the current WSL distribution or a mounted Windows drive.")
+            return "/" + tail.lstrip("\\").replace("\\", "/")
+    result = subprocess.run(["wslpath", "-u", path], capture_output=True, check=True, timeout=5)
+    converted = result.stdout.decode("utf-8").removesuffix("\n")
+    if not os.path.isabs(converted) or "\0" in converted:
+        raise ValueError("Windows path could not be converted to an absolute Linux path.")
+    return converted
+
+
+def windows_pick(index):
+    """Use a native Windows dialog via WSL interop; return None for cancellation."""
+    if index == 2:
+        setup = """
+$dialog = New-Object System.Windows.Forms.SaveFileDialog
+$dialog.Title = 'Choose version state file (manifest)'
+$dialog.AddExtension = $false
+$dialog.OverwritePrompt = $false
+$dialog.CreatePrompt = $false
+$dialog.CheckPathExists = $true
+"""
+        prop = "FileName"
+    else:
+        setup = """
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = 'Choose an existing sync folder'
+$dialog.ShowNewFolderButton = $false
+"""
+        prop = "SelectedPath"
+    script = ("$ErrorActionPreference = 'Stop'\n"
+              "Add-Type -AssemblyName System.Windows.Forms\n"
+              + setup
+              + "$owner = New-Object System.Windows.Forms.Form\n"
+              + "$owner.Text = 'Directory synchronization - Browse'\n"
+              + "$owner.TopMost = $true\n"
+              + "$owner.ShowInTaskbar = $true\n"
+              + "$owner.StartPosition = 'CenterScreen'\n"
+              + "$owner.Width = 380; $owner.Height = 100\n"
+              + "try {\n"
+              + "  $owner.Show(); $owner.Activate()\n"
+              + "  if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {\n"
+              + f"    $bytes = [System.Text.Encoding]::UTF8.GetBytes($dialog.{prop})\n"
+              + "    [Console]::WriteLine('PARSYNC_PATH:' + [Convert]::ToBase64String($bytes))\n"
+              + "  } else { [Console]::WriteLine('PARSYNC_CANCEL') }\n"
+              + "} finally { $dialog.Dispose(); $owner.Dispose() }\n")
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    result = subprocess.run(["powershell.exe", "-NoProfile",
+                             "-STA", "-EncodedCommand", encoded],
+                            capture_output=True, check=True, timeout=PICKER_TIMEOUT)
+    output = result.stdout.strip()
+    if output == b"PARSYNC_CANCEL":
+        return None
+    prefix = b"PARSYNC_PATH:"
+    if not output.startswith(prefix):
+        raise ValueError("Unexpected response from Windows file dialog.")
+    selected = base64.b64decode(output[len(prefix):], validate=True).decode("utf-8")
+    if not selected or not ntpath.isabs(selected) or "\0" in selected:
+        raise ValueError("Invalid path from Windows file dialog.")
+    path = windows_to_linux(selected)
+    if not os.path.isdir(os.path.dirname(path) if index == 2 else path):
+        raise ValueError("Selected Windows path is not accessible from WSL.")
+    return path
+
+
 def command(config, apply=False):
     source, dest, state, mode, threads, schedule = config
     argv = [str(BACKENDS / ("parsync" if mode == "serial" else "parsync-omp")),
@@ -56,7 +146,9 @@ def command(config, apply=False):
         argv.append("--apply")
     env = os.environ.copy()
     if mode == "parallel":
-        env.update(OMP_NUM_THREADS=threads, OMP_SCHEDULE=schedule,
+        max_match = re.fullmatch(r"Max \(([1-9][0-9]*)\)", threads)
+        env.update(OMP_NUM_THREADS=max_match[1] if max_match else threads,
+                   OMP_SCHEDULE=schedule,
                    OMP_DYNAMIC="FALSE", OMP_MAX_ACTIVE_LEVELS="1")
     return argv, env
 
@@ -79,7 +171,11 @@ class SyncApp:
         self.busy = False
         self.preview = None
         self.pending = None
+        self.picker = None
+        self.windows_disabled = False
         self.vars = [tk.StringVar(root, value=v) for v in ("", "", "", "parallel", "4", "dynamic,1")]
+        count = available_threads()
+        self.thread_options = ("2", "4", "8") + ((f"Max ({count})",) if count > 1 else ())
         self.controls, self.entries, self.browse_buttons = [], [], []
         root.title("Directory synchronization")
         root.geometry("950x700")
@@ -89,7 +185,7 @@ class SyncApp:
         panel.columnconfigure(1, weight=1)
         panel.rowconfigure(7, weight=3)
         panel.rowconfigure(9, weight=2)
-        for i, label in enumerate(("Source", "Destination", "External manifest")):
+        for i, label in enumerate(("Source", "Destination", "Version state file (manifest)")):
             ttk.Label(panel, text=label).grid(row=i, column=0, sticky="w", pady=3)
             entry = ttk.Entry(panel, textvariable=self.vars[i])
             entry.grid(row=i, column=1, sticky="ew", padx=8)
@@ -102,11 +198,11 @@ class SyncApp:
         options.grid(row=3, column=0, columnspan=3, sticky="w", pady=6)
         self.selectors = []
         for i, label, values in ((3, "Mode", ("serial", "parallel")),
-                                  (4, "Threads", ("1", "2", "4", "8")),
+                                  (4, "Threads", self.thread_options),
                                   (5, "Schedule", ("static", "dynamic,1"))):
             ttk.Label(options, text=label).pack(side="left", padx=(0, 4))
             cb = ttk.Combobox(options, textvariable=self.vars[i], values=values,
-                              state="readonly", width=12)
+                              state="readonly", width=16 if i == 4 else 12)
             cb.pack(side="left", padx=(0, 14))
             self.selectors.append(cb)
         ttk.Label(panel, text=WARNING, wraplength=650).grid(row=4, column=0, columnspan=3, sticky="w")
@@ -155,8 +251,59 @@ class SyncApp:
     def browse(self, i):
         if self.busy:
             return
-        path = (filedialog.asksaveasfilename(confirmoverwrite=False) if i == 2
-                else filedialog.askdirectory(mustexist=True))
+        if self.windows_disabled or not windows_picker_available():
+            self.linux_pick(i)
+            return
+        previous = self.status.get()
+        self.busy = True
+        self.status.set("Windows file dialog open. Alt+Tab if hidden, or Cancel to return.")
+        result = queue.Queue()
+        self.picker = (result, previous)
+        deadline = time.monotonic() + PICKER_TIMEOUT + 5
+        self.refresh()
+
+        def work():
+            try:
+                result.put((windows_pick(i), None))
+            except Exception as exc:
+                result.put((None, str(exc)))
+
+        def poll_picker():
+            if self.picker is None or self.picker[0] is not result:
+                return  # ignore late results after cancellation
+            try:
+                path, error = result.get_nowait()
+            except queue.Empty:
+                if time.monotonic() >= deadline:
+                    self.cancel_picker("Windows picker timed out. Browse now uses the Linux picker.")
+                else:
+                    self.root.after(25, poll_picker)
+                return
+            self.picker = None
+            self.busy = False
+            self.status.set(previous)
+            self.refresh()
+            if error is not None:
+                self.windows_disabled = True
+                messagebox.showwarning("Windows picker unavailable",
+                                       "Could not select a Windows path. Using the Linux picker.\n" + error,
+                                       parent=self.root)
+                self.linux_pick(i)
+            elif path:
+                self.vars[i].set(path)
+
+        threading.Thread(target=work, daemon=True).start()
+        self.root.after(25, poll_picker)
+
+    def linux_pick(self, i):
+        self.busy = True
+        self.refresh()
+        try:
+            path = (filedialog.asksaveasfilename(parent=self.root, confirmoverwrite=False)
+                    if i == 2 else filedialog.askdirectory(parent=self.root, mustexist=True))
+        finally:
+            self.busy = False
+            self.refresh()
         if path:
             self.vars[i].set(path)
 
@@ -181,10 +328,14 @@ class SyncApp:
             c.configure(state="disabled" if disabled else "readonly")
         self.preview_button.configure(state="disabled" if self.busy else "normal")
         self.apply_button.configure(state="normal" if self.preview and not self.busy else "disabled")
-        for b in (self.confirm_button, self.cancel_button):
-            b.configure(state="normal" if self.pending else "disabled")
+        self.confirm_button.configure(state="normal" if self.pending else "disabled")
+        self.cancel_button.configure(state="normal" if self.pending or self.picker else "disabled")
 
     def close(self):
+        if self.picker:
+            self.cancel_picker()
+            self.root.destroy()
+            return
         if self.pending:
             # Preserve the visible destination and deletion count.
             return
@@ -278,8 +429,19 @@ class SyncApp:
                                     f"{escaped(os.fsencode(config[1]))}. {WARNING}")
         self.refresh()
 
+    def cancel_picker(self, message="Windows picker cancelled. Browse now uses the Linux picker."):
+        if not self.picker:
+            return
+        self.picker = None
+        self.windows_disabled = True
+        self.busy = False
+        self.status.set(message)
+        self.refresh()
+
     def cancel(self):
-        if self.pending:
+        if self.picker:
+            self.cancel_picker()
+        elif self.pending:
             self.pending = None
             self.busy = False
             self.status.set("Cancelled; nothing applied. Fresh preview required.")

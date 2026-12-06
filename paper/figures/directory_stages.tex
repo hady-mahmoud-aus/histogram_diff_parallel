@@ -1,0 +1,35 @@
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >=Latex,
+    stage/.style={draw, rounded corners=1pt, align=center,
+                  text width=42mm, minimum height=5.5mm,
+                  inner sep=2pt},
+    parallel/.style={stage, fill=black!18},
+    flow/.style={->, semithick},
+    node distance=2.2mm,
+]
+    \node[stage] (scan) {Scan and preflight};
+    \node[parallel, below=of scan] (content) {Hash and compare files};
+    \node[stage, below=of content] (plan) {Emit ordered plan};
+    \node[stage, below=of plan] (mkdir) {Create directories};
+    \node[parallel, below=of mkdir] (copy) {Copy/update files};
+    \node[stage, below=of copy] (remove) {Remove obsolete entries};
+    \node[stage, below=of remove] (structure) {Check tree structure};
+    \node[parallel, below=of structure] (bytes) {Verify file bytes};
+    \node[stage, below=of bytes] (commit) {Publish manifest};
+
+    \foreach \a/\b in {scan/content,content/plan,plan/mkdir,
+                      mkdir/copy,copy/remove,remove/structure,
+                      structure/bytes,bytes/commit} {
+        \draw[flow] (\a.south) -- (\b.north);
+    }
+
+    \node[font=\scriptsize, anchor=west] (stop)
+        at ([xshift=4mm]plan.east) {Stop};
+    \draw[flow] (plan.east) -- (stop.west);
+
+    \node[font=\scriptsize, anchor=west]
+        at ([xshift=1mm,yshift=3mm]stop.west) {Preview};
+    \node[font=\scriptsize, anchor=west]
+        at ([xshift=2mm,yshift=-1.1mm]plan.south) {Apply};
+\end{tikzpicture}

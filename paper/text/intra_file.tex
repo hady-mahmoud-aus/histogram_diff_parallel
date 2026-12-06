@@ -1,0 +1,28 @@
+
+\section{Intra-File Parallelization}
+\label{sec:intra_file}
+
+\subsection{Serial Histogram Diff Implementation}
+
+The serial C implementation provides the baseline for comparing two versions of a text file. Its design follows Histogram Diff, which uses low-occurrence common lines to identify matching regions \cite{git_diff}. Both files are loaded into memory and divided into lines, preserving whitespace and line endings. Identical lines are assigned a common equivalence-class identifier through exact byte and line-ending comparisons. Two zero-initialized arrays record whether each line in the respective file has changed.
+
+For each active pair of line ranges, an occurrence index is constructed from the old range. The new range is scanned for matching line classes, and each eligible match is extended in both directions to form a contiguous common region. Anchor selection considers both the length of the region and the minimum occurrence count of its constituent lines in the old range, using a fixed scan and selection order. If an anchor is found, the surrounding left and right ranges are processed recursively, leaving the anchor unmarked. Empty-sided ranges are handled directly; ranges with no common lines are marked as changed. When common lines exist but no anchor satisfies the occurrence limit of 64, a Myers-based fallback \cite{myers1986} processes the affected range using local working storage.
+
+After partitioning, a serial change-group compaction pass adjusts the placement of equivalent edits. The resulting flags are converted into an ordered edit script and emitted as unified hunks with three context lines. The implementation targets the whitespace-sensitive Histogram Diff output of Git 2.47.3 with the indent heuristic disabled, rather than unrestricted Git equivalence.
+
+\subsection{Recursive Task Decomposition}
+
+The intra-file approach exploits the independence of the two subproblems produced by a selected anchor. A single OpenMP parallel region is established per file pair, and one thread enters the recursive partitioner using a \texttt{single} construct. Anchor selection remains serial within each active region. At an eligible split, the left child is submitted as an explicit OpenMP task, while the encountering task processes the right child inline. Either child may subsequently generate further tasks within the same team \cite{openmp52}. Figure~\ref{fig:intra_file_split} illustrates this decomposition.
+
+\begin{figure}[t]
+    \centering
+    \input{figures/intra_file_split.tex}
+    \caption{Recursive intra-file decomposition at an eligible split. The common anchor is excluded from both child ranges; the taskgroup joins their work before returning.}
+    \label{fig:intra_file_split}
+\end{figure}
+
+\subsection{Dependencies, Synchronization and Task Granularity}
+
+The file buffers and line-class arrays are shared read-only, whereas occurrence indexes and fallback working storage are local to each invocation. The sibling regions write to disjoint byte ranges in both change-flag arrays, eliminating the need for locks around these writes. An OpenMP \texttt{taskgroup} ensures that descendant tasks finish before the parent consumes child status values or releases their storage. Failures are propagated with deterministic left-child precedence, and incomplete results are not emitted. Global compaction and hunk generation remain serial and occur only after the parallel region completes.
+
+To control task overhead, a child is eligible only if both of its file ranges are nonempty and their combined line count is at least a configurable cutoff, $\tau$ (default 1024 lines). Both siblings must be eligible before an explicit task is created; otherwise, the left-first serial traversal is retained at that split. Descendants of a sufficiently large sibling may still generate tasks. The cutoff suppresses small tasks but does not guarantee balanced computation, since anchor-search and fallback costs depend on line repetition and edit structure as well as region size. Moreover, parallel work cannot become available until a parent completes its anchor search. These dependencies constrain available concurrency, even when multiple workers are present.

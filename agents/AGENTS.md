@@ -5,7 +5,7 @@ Respond concisely and efficiently in chat. Be technically critical; prioritize c
 ## Repository and edits
 
 - Official repo `hady-mahmoud-aus/histogram_diff_parallel` is read-only to agents. Inspect before assuming paths. Return whole replacement files and changed-file list; student uploads them.
-- Sandbox `hady-mahmoud-aus/chatgpt_tester` is unrestricted for execution and CI, including clearing contents. Preserve evidence outside it before deletion; exhaust execution options before requesting student intervention.
+- M8 is the paper-writing phase. No tester repository, subagents or new implementation work is needed for routine manuscript drafting. Preserve historical evidence and CI provenance; flag unresolved validation rather than treating it as complete.
 - Local chat copy is current until uploaded. Flag disagreement with GitHub and ask which wins.
 - Authority: `references/project instructions.pdf` > `milestones.md` > `PROJECT.md` > `EXPERIMENTS.md`. Flag conflicts.
 
@@ -25,5 +25,4 @@ Respond concisely and efficiently in chat. Be technically critical; prioritize c
 
 ## Roles
 
-- Main: on a new chat, read this file first, then `milestones.md`, `PROJECT.md`, `EXPERIMENTS.md`; read `OUTLINE.md` for paper context. Inspect relevant repo files before accepting handoffs. Define bounded gates, review evidence, accept work and update trackers. Substantiated subagent evidence suffices; rerun only for contradictions or material gaps.
-- Subagent: follow attached brief (not a repo file), no tracker edits or milestone acceptance. Return changed/new files, commands/results with provenance, raw evidence and limitations. Say "Ready for main-agent review — not yet accepted" only after gates pass.
+- Main agent only: on each new paper-writing chat, read this file first, then `milestones.md`, `PROJECT.md`, `EXPERIMENTS.md` and `OUTLINE.md`. Inspect the existing manuscript under `paper/`, confirm progress briefly, then await the section-specific task. Follow the writing workflow in `OUTLINE.md`; preserve historical acceptance decisions and distinguish reviewed evidence from independent verification.

@@ -1,0 +1,48 @@
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+This study investigated the influence of parallelization
+granularity on file version management through three
+C/OpenMP implementations: recursive intra-file Histogram
+Diff, inter-file comparison, and one-way directory
+synchronization. Correctness evaluations demonstrated
+agreement with the specified Git comparison semantics
+and the directory synchronization contract across the
+tested workloads.
+
+Recursive intra-file parallelization did not demonstrate
+a core speedup when tasks were created. The dependence
+on anchor selection, limited availability of independent
+subproblems, and task-management overhead constrained
+its effectiveness. Inter-file parallelization exposed
+independent comparisons and distributed file preparation
+as well as diff computation, achieving a maximum observed
+four-thread wall-time speedup of $2.62\times$.
+
+Extending file-level parallelism to directory
+synchronization achieved a maximum four-thread speedup
+of $2.34\times$ in the extended evaluation, with improved
+performance on nine of ten workloads. Scheduling and
+stage-ablation experiments showed that the benefits of
+parallel execution depend on workload imbalance, content
+comparison costs, and the amount of copying required.
+
+The principal finding is that algorithmic independence
+alone is insufficient to ensure useful parallelism.
+Effective decomposition must expose sufficient work
+while accounting for runtime overhead, serial
+dependencies, load imbalance, and shared resource
+contention. For the evaluated workloads, coarser-grained
+file-level decomposition provided more effective
+concurrency than recursive intra-file tasking.
+
+Future work should investigate parallel occurrence-index
+construction and anchor search while preserving
+deterministic Histogram Diff semantics. Adaptive task
+cutoffs and workload-aware scheduling could improve
+work distribution and reduce unnecessary parallel
+overhead. Evaluation on larger multicore systems,
+more diverse repository-derived workloads, and different
+storage configurations, including cold-cache conditions,
+would further characterize scalability and the
+generalizability of these findings.

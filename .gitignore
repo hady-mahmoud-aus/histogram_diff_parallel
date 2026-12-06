@@ -1,6 +1,8 @@
 # Build output and temporary files
 /build/
 /bin/
+/directory_sync/parsync
+/directory_sync/parsync-omp
 *.o
 *.obj
 *.exe
@@ -25,5 +27,6 @@ perf.data*
 
 # Non-code files
 cleanup.txt
+run_instructions.txt
 
 # Non-source code directories

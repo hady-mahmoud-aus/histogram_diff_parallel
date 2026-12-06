@@ -1,0 +1,29 @@
+\section{Inter-File Parallelization}
+\label{sec:inter_file}
+
+\subsection{Motivation for Coarser-Grained Parallelism}
+
+The recursive approach in Section~\ref{sec:intra_file} exposes parallel work only after an anchor has been selected. File preparation and final hunk construction also remain outside the recursive task decomposition. In a workload containing multiple file-version pairs, independence between comparisons offers an alternative source of concurrency that does not depend on the shape of the recursion tree. Inter-file parallelization therefore distributes entire file-pair operations rather than subdividing individual diff regions.
+
+\subsection{Independent File-Pair Decomposition}
+
+A batch driver accepts an ordered manifest of old and new file paths. Each entry defines an independent comparison of two stable regular text files. The driver allocates a separate state record per pair, containing the file buffers, line classes, change flags, output buffer and status. The underlying Histogram Diff algorithm, fallback, compaction and unified-hunk semantics are unchanged.
+
+Batch processing consists of three phases: preparation, including file loading, line splitting, equivalence-class construction and flag initialization; serial Histogram Diff partitioning within each pair; and formatting, including compaction, edit-script construction and hunk generation. Formatting also releases the intermediate working storage. Unlike intra-file tasking, inter-file execution distributes all three phases across workers. The phased organization is shared by the serial batch baseline and the intra-file batch configuration, providing a matched basis for comparison.
+
+\subsection{Work Distribution and Scheduling}
+
+A single OpenMP parallel region spans all three phases. Each phase is implemented as a worksharing loop over the manifest entries using \texttt{schedule(runtime)} \cite{openmp52}. Two scheduling policies are evaluated: static scheduling with the default chunk size and dynamic scheduling with a chunk size of one pair. Static scheduling avoids repeated dynamic work assignment, whereas dynamic scheduling allows workers that finish a pair to request another, which can mitigate imbalance caused by heterogeneous file sizes and edit structures.
+
+Figure~\ref{fig:inter_file_phases} illustrates the phase boundaries. Barriers ensure that each phase completes before the next begins; a pair need not be assigned to the same worker in successive phases. No nested teams or recursive OpenMP tasks are used in the inter-file modes. Concurrency within a phase is bounded by the number of pairs, and the phase boundaries expose the cost of slow comparisons. Retaining prepared state across the batch also increases memory requirements relative to processing one pair to completion at a time.
+
+\begin{figure}[t]
+    \centering
+    \input{figures/inter_file_phases.tex}
+    \caption{Inter-file decomposition into three batch-wide worksharing phases. Each phase operates on independent pair records; barriers separate phases, and results are emitted in manifest order.}
+    \label{fig:inter_file_phases}
+\end{figure}
+
+\subsection{Deterministic Result Collection}
+
+Workers update only their assigned pair records and generate hunks in separate memory streams. File-loading diagnostics are suppressed within the workers, and failed comparisons retain an error status with an empty payload. After the parallel region completes, the calling thread traverses the records in manifest order and emits each result as a header containing the pair index, status and payload length, followed by the exact hunk bytes. Status values distinguish unchanged (0), changed (1) and failed (2) comparisons. This separation of computation from output prevents worker completion order from affecting the result stream and preserves per-pair comparison semantics independently of the scheduling policy.

@@ -1,0 +1,228 @@
+\section{Experimental Setup}
+\label{sec:experimental_setup}
+
+\subsection{Hardware and Software Environment}
+
+Experiments were conducted on Linux x86-64 systems
+using AMD EPYC processors. The intra-file and
+inter-file evaluations used an EPYC 9V74 environment
+with a four-CPU quota and GCC 14.2.0. The initial
+directory synchronization experiments used a
+similar virtualized environment, whereas subsequent
+parallel synchronization experiments were conducted
+on GitHub Actions runners with four logical CPUs.
+The extended scheduling and ablation evaluation
+used an EPYC 7763 processor.
+
+The C implementations were compiled using the C11
+standard, strict compiler warnings, and \texttt{-O2}
+optimization. Parallel executables were compiled
+with OpenMP support, while directory synchronization
+used the OpenSSL cryptographic library for SHA-256
+computation. Race detection employed LLVM 18.1.8,
+its OpenMP runtime, and Archer.
+
+Parallel configurations used 1, 2, 4, and 8 threads.
+Eight-thread configurations are treated as
+oversubscribed relative to the four-CPU allocation
+or reported logical CPU count. Each speedup is
+computed using a serial baseline measured within
+the corresponding experimental campaign; absolute
+timings from different environments are not pooled.
+
+\subsection{Datasets and Workloads}
+
+The Histogram Diff evaluation combines synthetic
+text workloads, repository-derived file pairs,
+and correctness fixtures. Synthetic workloads vary
+sequence length, edit distribution, line repetition,
+and the availability of independent recursive
+subproblems. The committed correctness suite
+contains 24 file pairs covering empty and identical
+inputs, insertions, deletions, reordered lines,
+repeated elements, whitespace, line endings, and
+larger sequences of up to 16,384 lines.
+
+The intra-file performance evaluation comprises
+eight workloads. The inter-file evaluation extends
+these inputs to batches containing up to 1,000
+pairs, including uniform and heterogeneous workloads,
+repository-derived comparisons, and inputs designed
+to trigger recursive task creation.
+
+Directory synchronization is evaluated using
+synthetic directory trees with different file
+counts, size distributions, and proportions of
+modified files. The initial serial and parallel
+evaluations comprise six and eight workloads,
+respectively. The extended evaluation uses the
+ten workloads listed in Table~\ref{tab:sync_workloads}.
+
+\begin{table}[t]
+    \caption{Extended directory synchronization workloads.}
+    \label{tab:sync_workloads}
+    \centering
+    \small
+    \begin{tabular}{@{}lrrl@{}}
+        \toprule
+        Workload & Files & Changed & File sizes \\
+        \midrule
+        Tiny unchanged   & 16   & 0\%   & Small \\
+        Many unchanged   & 512  & 0\%   & Small \\
+        Many sparse      & 512  & 5\%   & Small \\
+        Many changed     & 512  & 100\% & Small \\
+        Few large        & 16   & 25\%  & Large \\
+        Mixed half       & 128  & 50\%  & Skewed \\
+        Larger uniform   & 2048 & 50\%  & Small \\
+        Larger skewed    & 512  & 50\%  & Skewed \\
+        High file count  & 4096 & 5\%   & Small \\
+        Mixed binary     & 128  & 50\%  & Mixed \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Small files contain 1 KiB, large files contain
+1 MiB, and skewed workloads contain predominantly
+2 KiB files with every sixteenth file containing
+1 MiB. The mixed binary workload uses sizes ranging
+from zero bytes to 1 MiB. Modified files are selected
+using a fixed pseudorandom seed, with the requested
+changed fraction rounded to an integer file count.
+
+Before each synchronization trial, the initial
+destination tree and version manifest are restored.
+Input preparation and independent correctness
+checks are excluded from the measured execution
+time. No filesystem cache flushing is performed;
+the resulting measurements are therefore warm-biased.
+
+\subsection{Baselines and Experimental Configurations}
+
+Git 2.47.3 provides the external correctness
+reference for Histogram Diff. Performance comparisons
+instead use equivalent serial C implementations,
+avoiding differences in language, process behavior,
+and unrelated Git functionality.
+
+The intra-file evaluation compares the serial
+implementation with OpenMP task execution at
+cutoffs of 64 and 1024 combined lines. The
+inter-file evaluation compares serial batch
+execution, intra-file tasking, static inter-file
+scheduling, and dynamic inter-file scheduling
+with a chunk size of one pair. All batch modes
+retain the same processing phases and output
+representation. Additional task-positive workloads
+distinguish actual task execution from OpenMP
+team overhead when no tasks are created.
+
+Directory synchronization uses the original serial
+backend as its reference. The parallel backend
+is evaluated using static, dynamic, and guided
+scheduling~\cite{openmp52}. The extended evaluation
+also examines alternative chunk sizes at four
+threads: static scheduling with chunks of eight,
+dynamic scheduling with chunks of four and sixteen,
+and guided scheduling with chunks of eight.
+
+Three stage-ablation variants selectively enable
+parallel content classification, file copying,
+or final verification, leaving the remaining
+stages serial. These variants isolate the
+contribution of individual parallel stages.
+An additional optimization candidate bypasses
+unnecessary parallel regions for small workloads
+or empty copy stages. Its adoption criterion
+requires at least a 10\% improvement on the
+target workload, together with regression and
+correctness screening.
+
+\subsection{Correctness and Race Testing}
+
+Histogram Diff correctness is evaluated against
+Git 2.47.3 using \texttt{--no-index},
+\texttt{--histogram}, \texttt{--no-ext-diff},
+three context lines, and a disabled indent
+heuristic. File headers are excluded from the
+comparison. Both unified-hunk bytes and per-pair
+exit statuses must match the reference exactly.
+Repeated executions at different thread counts
+test output determinism.
+
+Directory synchronization is validated using
+independently constructed expected plans, directory
+structures, file contents, and version manifests.
+The tests cover unchanged files, updates, additions,
+deletions, empty directories, invalid inputs, and
+failure handling. Parallel outputs are additionally
+compared with those of the preserved serial backend.
+
+AddressSanitizer and UndefinedBehaviorSanitizer
+are used to detect memory errors and undefined
+behavior. OpenMP race testing employs a fixed
+LLVM/Archer configuration with deliberately
+racy and race-free control programs to establish
+the behavior of the instrumentation before
+application testing. Earlier inconclusive
+instrumentation attempts are distinguished from
+accepted race-testing results. Successful tests
+provide evidence for the exercised configurations
+rather than a general proof of race freedom.
+
+A separate reproducibility audit rebuilds the
+repository, repeats representative correctness
+checks, and independently recomputes summary
+statistics from the retained scheduling and
+ablation timing samples.
+
+\subsection{Performance Metrics and Measurement Protocol}
+
+Each measured performance configuration uses
+three warm-up executions followed by fifteen
+measured executions. Configurations are shuffled
+within the experimental campaign to reduce
+systematic ordering effects. Execution time is
+summarized using the median and interquartile
+range (IQR).
+
+The primary timing boundary depends on the
+parallelization granularity. Intra-file measurements
+cover the partitioning core, including OpenMP
+team creation, recursive processing, fallback
+computation, and synchronization, but exclude
+file preparation and final hunk construction.
+Inter-file measurements use batch wall-clock
+time. Directory synchronization measurements
+use end-to-end command-line wall-clock time,
+including traversal, comparison, planning, copying,
+verification, and manifest publication. Desktop
+interface overhead is excluded.
+
+Let $T_s$ denote the median execution time of
+the matched serial baseline and $T_p(n)$ denote
+the median execution time using $n$ OpenMP
+threads. Speedup and parallel efficiency are
+defined as
+\begin{equation}
+    S(n) = \frac{T_s}{T_p(n)}, \qquad
+    E(n) = \frac{S(n)}{n}.
+    \label{eq:parallel_metrics}
+\end{equation}
+
+The one-thread relative execution time,
+$T_p(1)/T_s$, characterizes the overhead of
+the parallel implementation without concurrent
+execution. Directory synchronization throughput
+is calculated from the total source-file size
+divided by wall-clock time and is reported in
+MiB/s. This metric represents processed source
+data rather than physical storage bandwidth.
+
+Phase-level timings and task counts are used
+to identify bottlenecks and distinguish useful
+parallel work from runtime overhead. Raw timing
+samples, workload descriptions, execution
+parameters, and environment records are retained
+where available. Historical report-derived
+measurements are distinguished from independently
+audited raw data.

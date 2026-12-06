@@ -1,0 +1,41 @@
+
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >=Latex,
+    block/.style={draw, rounded corners=1pt, align=center,
+                  minimum height=7mm, inner sep=3pt},
+    flow/.style={->, semithick},
+    segment/.style={draw, minimum height=5.5mm, inner sep=0pt,
+                    font=\scriptsize},
+]
+    \node[block, text width=36mm] (search) at (0,0)
+        {Parent region\\Index and select anchor};
+
+    % Schematic file ranges, not proportional to actual input lengths.
+    \node[anchor=east, font=\scriptsize] at (-2.55,-0.96) {Old};
+    \node[anchor=east, font=\scriptsize] at (-2.55,-1.53) {New};
+
+    \node[segment, fill=black!5, minimum width=19mm] (ol) at (-1.45,-0.96) {Left};
+    \node[segment, fill=black!25, minimum width=10mm] (oa) at (0,-0.96) {Anchor};
+    \node[segment, fill=black!5, minimum width=19mm] (orr) at (1.45,-0.96) {Right};
+
+    \node[segment, fill=black!5, minimum width=19mm] (nl) at (-1.45,-1.53) {Left};
+    \node[segment, fill=black!25, minimum width=10mm] (na) at (0,-1.53) {Anchor};
+    \node[segment, fill=black!5, minimum width=19mm] (nr) at (1.45,-1.53) {Right};
+
+    \draw[flow] (search.south) -- (oa.north);
+
+    \node[block, text width=24mm, fill=black!5] (left) at (-1.55,-2.70)
+        {Left child\\Explicit task};
+    \node[block, text width=24mm, fill=black!5] (right) at (1.55,-2.70)
+        {Right child\\Inline recursion};
+
+    \draw[flow] (nl.south) -- (left.north);
+    \draw[flow] (nr.south) -- (right.north);
+
+    \node[block, text width=35mm] (join) at (0,-4.02)
+        {\texttt{taskgroup} join};
+
+    \draw[flow] (left.south) -- ++(0,-0.32) -| ([xshift=-8mm]join.north);
+    \draw[flow] (right.south) -- ++(0,-0.32) -| ([xshift=8mm]join.north);
+\end{tikzpicture}

@@ -7,12 +7,12 @@ C/OpenMP study of intra-file Histogram Diff, inter-file diff batches and whole-f
 Linux/POSIX; C11 compiler with OpenMP, make, Python 3.9+, Git 2.47.3 (diff oracle), pkg-config and OpenSSL development headers.
 
 ```sh
+make clean           # ensure source builds, not stale executables
 make                 # diff, batch and synchronization
 make test            # stored diff oracle and serial sync tests
-make -C directory_sync
 ```
 
-The stored CRLF fixture has a known normalization issue; see the open items in [milestones.md](agents/milestones.md). Parallel sync tests and benchmark commands: [directory_sync/README.md](directory_sync/README.md). Synchronization is dry-run by default; applying can delete destination-only files.
+Preserve exact fixture bytes; `.gitattributes` disables normalization for them. Parallel sync tests and benchmark commands: [directory_sync/README.md](directory_sync/README.md). Synchronization is dry-run by default; applying can delete destination-only files.
 
 ## Project layout
 
@@ -21,3 +21,4 @@ The stored CRLF fixture has a known normalization issue; see the open items in [
 - `directory_sync/`: serial and OpenMP whole-file synchronization.
 - `agents/`: [agent rules](agents/AGENTS.md), [milestones](agents/milestones.md), [design](agents/PROJECT.md), [evidence](agents/EXPERIMENTS.md), [paper outline](agents/OUTLINE.md).
 - `references/`: course requirements and literature.
+- `paper/`: IEEE-style manuscript.

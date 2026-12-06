@@ -21,22 +21,22 @@ Candidate: `OLD NEW`, hunks without file headers, exit 0/1. Sync oracle: `../dir
 
 **Race gate:** fixed Clang/libomp/Archer, predeclared workloads, injected race detected, safe controls and application clean; repeat outputs at 1/2/4/8 threads.
 
-## M3 results (student-reported; raw data not in repo)
+## M3 results (student-reported)
 
-Verified/measured, student-reported (`M3_summary`); student holds uninspected raw archive.
+Measured results from `M3_summary`.
 
 - **Correctness:** 9,649/9,649 byte/exit matches against Git 2.47.3 on 421 pairs, including 7,792 repeated OpenMP and 594 ASan/UBSan comparisons (not additive). Cutoffs 2/1,024 broadly, 64/1,000,000 focused.
 - **Environment:** Linux x86-64 VM, AMD EPYC 9V74, four-CPU quota, 4 GiB, GCC 14.2.0, strict C11 `-O2`. Eight workloads × nine configurations (serial; OpenMP 1/2/4/8 threads at cutoffs 64/1,024), 3 warmups, 15 runs each, shuffled: 1,080 measured samples.
 - **Result:** best core ratio 1.085× (2 threads, 4,096-line sparse edits, zero tasks). Best four-thread ratios 0.053–0.932×. One-thread ratios 0.511–0.957×. No task-creating configuration beat serial. No break-even found. Preparation 63.94 ms vs 1.96 ms core in one sample; anchor/index 93–99% of profiled core (Amdahl limit). Eight workers oversubscribe the quota.
 - **Historical race attempt:** GCC/libgomp TSan task-descriptor warnings in 6/6 controls; LLVM 14 failed; LLVM 22 caught an injected race but warned on a safe control. Application-level Archer runs not done at M3; see M4 follow-up.
-- **Limits:** historical 24+160 cases not run at M3; native Windows untested. Upstream audit tracked in `milestones.md`.
+- **Scope:** whitespace-sensitive text and fixed Git options; native Windows untested.
 
 Older `benchmarks/results/`: exploratory Git CLI, five repetitions, startup/I/O included; below protocol.
 
 ## M4 results (accepted; verified/measured, subagent directly run)
 
-- **Implementation:** quiet loader (`src/file.c`, `src/file.h`), `benchmarks/m4/batch.c`; serial/intra/static/dynamic modes; one team, private result slots, ordered frames. Exact M2/M3 reference blobs recovered; ancestry not checked.
-- **Correctness:** 2,025 supported pairs + 3 error entries, 858 batch invocations, 289,146 pair checks; exact Git 2.47.3 hunks/status, repeats at 1/2/4/8 threads; 6,045 M2/M3/M4 primary CLI checks. ASan/UBSan clean in 88 batch runs (1,122 pair checks). All 24 committed historical pairs match fresh Git; 23/24 match stored oracle due to known LF-normalized CRLF fixture; independent CRLF passed.
+- **Implementation:** quiet loader (`src/file.c`, `src/file.h`), `benchmarks/m4/batch.c`; serial/intra/static/dynamic modes; one team, private result slots, ordered frames. M2/M3 reference blobs matched.
+- **Correctness:** 2,025 supported pairs + 3 error entries, 858 batch invocations, 289,146 pair checks; exact Git 2.47.3 hunks/status, repeats at 1/2/4/8 threads; 6,045 M2/M3/M4 primary CLI checks. ASan/UBSan clean in 88 batch runs (1,122 pair checks). All 24 committed historical pairs match fresh Git; independent CRLF passed. See the independent audit for the current stored-oracle result.
 - **Performance:** 3,630 measured runs, 726 warmups (3/15 shuffled per configuration); GCC 14.2.0, Debian 13.3, EPYC 9V74, four-CPU quota. Eight threads oversubscribed. Median wall speedups vs equivalent serial batch at four threads:
 
 | Batch | Intra (64) | Static inter | Dynamic inter |
@@ -48,9 +48,9 @@ Older `benchmarks/results/`: exploratory Git CLI, five repetitions, startup/I/O 
 | Real 100 | 0.61× | 1.56× | 1.64× |
 | Task-positive 10 | 1.04× | 2.07× | 2.62× |
 
-- **Interpretation:** parallel preparation provides main benefit; dynamic scheduling helps large/skewed batches, one-pair regressions. Primary inputs created zero M3 tasks; separately timed supplement created tasks at cutoffs 64/1024 and none at SIZE_MAX. No persuasive intra-file gain. Staged barriers increase peak memory; real samples low-diversity, warm-cache, include EOL changes. Inspect raw IQR before claiming statistical significance or precise break-even.
+- **Interpretation:** parallel preparation provides main benefit; dynamic scheduling helps large/skewed batches, one-pair regressions. Primary inputs created zero M3 tasks; separately timed supplement created tasks at cutoffs 64/1024 and none at SIZE_MAX. No persuasive intra-file gain. Staged barriers increase peak memory; real samples low-diversity, warm-cache, include EOL changes. Reported medians do not establish statistical significance or a precise break-even.
 - **Race:** fixed Clang/libomp/Archer 18.1.8, 9/9 injected-race and 9/9 safe controls passed; 240/240 application runs clean (8,460 exact pair comparisons), verified team/task counts. CI Ubuntu 24.04, EPYC 9V45, four logical CPUs; no CI timing pooled. [CI report](https://github.com/hady-mahmoud-aus/chatgpt_tester/blob/fc1ad4e58b844ef443c65f16ecf26c31c48cf535/m4/CI_REPORT.md), [successful run](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47507059318), as-run `fc1ad4e58b844ef443c65f16ecf26c31c48cf535`. Earlier failed tooling attempts retained.
-- **Evidence:** `M4_final_code.zip`, `M4_final_evidence.zip` (subagent-reported). Main reviewed handoff/CI, not raw archive; official file presence confirmed (not tested-archive hash match).
+- **Evidence:** Main reviewed the handoff and verified source correspondence against race CI `fc1ad4e` (normalized source text). Performance results are from the subagent report.
 
 ## M5 results (accepted; verified/measured, subagent directly run)
 
@@ -68,7 +68,7 @@ Older `benchmarks/results/`: exploratory Git CLI, five repetitions, startup/I/O 
 | 128 mixed / 64 | 48.39 | 4.82 |
 
 - **Profile:** apply 210.04 ms median for 512 changed files; content checks 13.17 ms for 16 large files; comparison/verification dominate unchanged trees, planning negligible. No speedup claim. No cold-cache, physical-disk, bind-mount-specific or native Windows validation.
-- **Evidence:** `M5_final_code.zip`, `M5_final_evidence.zip` (subagent-reported; raw archive not inspected).
+- **Evidence:** Subagent report; historical timing provenance is summarized under Evidence custody.
 
 ## M6 results (accepted; verified/measured, subagent directly run)
 
@@ -83,9 +83,20 @@ Older `benchmarks/results/`: exploratory Git CLI, five repetitions, startup/I/O 
 - **Protocol:** ten synthetic workloads (up to 4,096 files, mixed binary sizes), static/dynamic/guided and chunk sweep, 1/2/4/8 threads, three stage ablations. 4,335 measured runs + 867 warmups (primary 2,685 + 537; candidate 1,650 + 330); 3/15 shuffled per configuration, independent tree/plan/state checks; no host pooling.
 - **Results:** best four-thread speedup 2.34× (58.5% efficiency, 458.8 source MiB/s): 512 skewed files, half changed, dynamic, 167.974 → 71.789 ms (parallel IQR 2.907 ms). Best eight-thread 2.72× (oversubscribed), guided on 512 changed files. One-thread relative time 0.981–1.080×; observed unchanged small-file break-even between 16 and 512 files, not a precise threshold.
 - **Profile/decision:** copy-only 1.91× on all-changed trees; content-only 1.28× on unchanged trees. Tiny-work/empty-copy bypass candidate improved target median 3.9% (4.137 → 3.975 ms), below 10% adoption threshold; no material regressions under subagent screening rule (not formal significance). Retain M6 unchanged; research variants only.
-- **Limits:** Ubuntu CI, EPYC 7763, four logical CPUs, warm-biased ext4; exact quota unavailable. CPU utilization recorded, isolated synchronization cost not measured. Initial syntax failure corrected; failed evidence reported retained.
-- **Evidence:** `M7_final_evidence.zip` (subagent-reported; raw archive not inspected). CI: [primary `fe922ad`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517072689), [candidate `49b9c8d`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517444163), [variant validation `3069c18`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517200828), [candidate race `69533af`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517552398). Main reviewed all successful CI runs, log spot checks, workflows and matching hashes for ten baseline files and four executed research scripts at official snapshot `e51d019`. Original full M7 brief not available during review.
+- **Limits:** Ubuntu CI, EPYC 7763, four logical CPUs, warm-biased ext4; exact quota unavailable. CPU utilization recorded, isolated synchronization cost not measured.
+- **Evidence:** `M7_final_evidence.zip` (subagent-reported); original primary and candidate CI raw samples independently audited in M8. CI: [primary `fe922ad`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517072689), [candidate `49b9c8d`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517444163), [variant validation `3069c18`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517200828), [candidate race `69533af`](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47517552398). Main reviewed all successful CI runs, log spot checks, workflows and matching hashes for ten baseline files and four executed research scripts at official snapshot `e51d019`.
+
+## M7.5 demonstration (accepted; verified, subagent directly run)
+
+- **Validation:** Ubuntu 24.04.5, GCC 13.3.0, Python 3.12.3/Tk 8.6, Xvfb; strict backend build and 4/4 Tk suites passed. 51 real CLI invocations (48 success, three expected failures); serial and parallel static/dynamic,1 at 1/4 requested threads, independent plan/tree/manifest oracles, preview/cancel, confirmation, changed-plan rejection, responsiveness and errors. No GUI performance claim.
+- **Evidence:** [CI 47521291429](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47521291429), `4e58faa35ae632f55cc2465912a6012f3dffc690`; [raw artifact](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47521291429/artifacts/15933331847), `M7.5_final_evidence.zip` (archive subagent-reported). Main matched all 13 `directory_sync/` blobs at official snapshot `a12c813`, reviewed GUI/test code, CI logs and artifact digest. No independent GUI execution or raw archive audit; stable POSIX trees only, preview/apply non-atomic.
+
+## M8 independent audit (main-agent executed via CI, 2026-12-06)
+
+- [Successful audit](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47619596542), workflow commit `0bed80f`, official snapshot `3e53bb4`. Ubuntu CI, AMD EPYC 7763, four logical CPUs, ext4. Exact source fixtures, environment and SHA-256 inventory in [audit artifact](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47619596542/artifacts/15974488031).
+- Clean root build and `make test` passed with fixtures matching the stored SHA-256 hashes; stored oracle 24/24 on both C executables and Git 2.47.3. Explicit fresh Git 2.47.3, indent heuristic disabled: 120/120 exact hunk/exit comparisons (24 pairs, serial and OpenMP 1/2/4/8). M6 independent strict oracle passed all nine configurations twice, 27 direct same-root comparisons and concurrent independent pairs. No new performance claim.
+- [M7 raw audit](https://github.com/hady-mahmoud-aus/chatgpt_tester/actions/runs/47619403397): all 3,222 primary and 1,980 candidate samples checked (179 and 110 groups, respectively); 3 warmups and 15 measured runs per group, successful status, plan hashes, positive times, consistent per-group state hashes, recomputed wall medians/IQRs all matched. Primary serial/dynamic-4 medians 167.973584/71.789195 ms, IQRs 6.0127015/2.907436 ms. Historical host timings remain separate.
 
 ## Evidence custody
 
-Main-agent review has been documentary (handoffs, CI records/logs and repository hashes), not an independent execution or raw-data audit. Keep M3–M7 archives outside the disposable sandbox and supply the relevant raw files for paper figures. CI links are provenance, not permanent archival storage.
+[Historical evidence release](https://github.com/hady-mahmoud-aus/chatgpt_tester/releases/tag/m8-historical-evidence-20261206): original selected accepted-run M4 race, M6, M7 and M7.5 CI artifacts, checksum index and raw-audit report, verified against original artifact digests. Historical M3/M5 and non-CI M4 performance statistics are report-derived, not independently raw-data audited. M7 contains its own matched serial baseline data. Preserve local copies of the evidence release.

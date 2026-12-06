@@ -1,4 +1,5 @@
 """Real Tk controls and independent byte-level backend checks."""
+import base64
 import hashlib
 import json
 import os
@@ -9,7 +10,9 @@ import tempfile
 import time
 import tkinter as tk
 import unittest
-from sync_gui import SyncApp, command, decode_plan, execute
+from unittest.mock import patch
+import sync_gui
+from sync_gui import SyncApp, available_threads, command, decode_plan, execute
 
 OUT = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else Path("evidence").resolve()
 OUT.mkdir(parents=True, exist_ok=True)
@@ -49,6 +52,8 @@ class GUI(unittest.TestCase):
         self.addCleanup(self.destroy)
         self.calls = []
         self.app = SyncApp(self.root, self.run_backend)
+        self.assertFalse(self.app.custom_state.get())
+        self.app.custom_state.set(True)
         for entry, path in zip(self.app.entries, (self.src, self.dst, self.state)):
             entry.insert(0, str(path))
         self.root.update()
@@ -89,9 +94,69 @@ class GUI(unittest.TestCase):
         self.root.update()
         subprocess.run(["import", "-window", str(self.root.winfo_id()), str(OUT / (name + ".png"))], check=True)
 
+    def test_automatic_state(self):
+        state_home = self.base / "app-state"
+        with patch.dict(os.environ, {"XDG_STATE_HOME": str(state_home)}):
+            self.app.custom_state.set(False)
+            self.root.update()
+            self.assertFalse(self.app.entries[2].winfo_ismapped())
+            self.assertFalse(self.app.browse_buttons[2].winfo_ismapped())
+            (self.src / "a").write_bytes(b"one")
+            self.click(self.app.preview_button)
+            self.assertEqual(self.calls[-1]["code"], 0)
+            state = Path(self.calls[-1]["argv"][4])
+            self.assertEqual(state.parent, state_home / "parsync" / "manifests")
+            self.assertFalse(state.exists())
+            self.assertEqual(bytes.fromhex(self.calls[-1]["stdout"]),
+                             plan([("copy", b"a"), ("version-new", b"a")]))
+            self.click(self.app.apply_button)
+            self.click(self.app.confirm_button)
+            self.assertEqual(tree(self.dst), tree(self.src))
+            self.assertEqual(state.read_bytes(), manifest(self.src, self.dst, tree(self.src)))
+            self.choose("serial")
+            self.click(self.app.preview_button)
+            self.assertEqual(Path(self.calls[-1]["argv"][4]), state)
+            self.assertEqual(bytes.fromhex(self.calls[-1]["stdout"]), plan([("skip", b"a")]))
+            (self.src / "a").write_bytes(b"two")
+            self.click(self.app.preview_button)
+            self.assertEqual(bytes.fromhex(self.calls[-1]["stdout"]),
+                             plan([("update", b"a"), ("version-changed", b"a")]))
+            other = self.base / "other"
+            other.mkdir()
+            self.app.vars[1].set(str(other))
+            self.assertIsNone(self.app.preview)
+            self.click(self.app.preview_button)
+            self.assertNotEqual(Path(self.calls[-1]["argv"][4]), state)
+            self.assertEqual(bytes.fromhex(self.calls[-1]["stdout"]),
+                             plan([("copy", b"a"), ("version-new", b"a")]))
+            self.assertNotEqual(sync_gui.automatic_manifest(str(self.dst), str(self.src)), str(state))
+            self.assertEqual(sync_gui.automatic_manifest(str(self.src) + "/.", str(self.dst)), str(state))
+            self.app.vars[1].set(str(self.dst))
+            self.click(self.app.preview_button)
+            self.app.custom_state.set(True)
+            self.root.update()
+            self.assertTrue(self.app.entries[2].winfo_ismapped())
+            self.assertIsNone(self.app.preview)
+            self.click(self.app.preview_button)
+            self.assertEqual(Path(self.calls[-1]["argv"][4]), self.state)
+            self.assertFalse(self.state.exists())
+
+    def test_automatic_state_overlap(self):
+        self.app.custom_state.set(False)
+        state_home = self.src / "state"
+        with patch.dict(os.environ, {"XDG_STATE_HOME": str(state_home)}):
+            self.click(self.app.preview_button)
+            self.assertIn("overlaps", self.app.status.get())
+            self.assertFalse(state_home.exists())
+            self.assertFalse(self.calls)
+            self.app.custom_state.set(True)
+            self.click(self.app.preview_button)
+            self.assertEqual(self.calls[-1]["code"], 0)
+
     def test_end_to_end(self):
         self.assertEqual(tuple(v.get() for v in self.app.vars[3:]), ("parallel", "4", "dynamic,1"))
-        for mode, threads, schedule in (("serial", "4", "dynamic,1"), ("parallel", "1", "static"), ("parallel", "4", "static"), ("parallel", "1", "dynamic,1"), ("parallel", "4", "dynamic,1")):
+        self.assertNotIn("1", self.app.selectors[1].cget("values"))
+        for mode, threads, schedule in (("serial", "4", "dynamic,1"), ("parallel", "2", "static"), ("parallel", "4", "static"), ("parallel", "2", "dynamic,1"), ("parallel", "4", "dynamic,1")):
             for root in (self.src, self.dst):
                 for p in root.iterdir():
                     if p.is_dir():
@@ -115,6 +180,11 @@ class GUI(unittest.TestCase):
             expected_tree = tree(self.src)
             expected_plan = plan([("mkdir", b"empty"), ("skip", b"same"), ("update", b"update"), ("copy", unusual), ("delete", b"remove"), ("rmdir", b"obsolete"), ("version-removed", b"remove"), ("version-changed", b"update"), ("version-new", unusual)])
             before = tree(self.dst), self.state.read_bytes()
+            if mode == "parallel" and threads == "2":
+                config = tuple(str(p) for p in (self.src, self.dst, self.state)) + ("parallel", "1", schedule)
+                code, raw, _, _ = self.run_backend(config, False)
+                self.assertEqual((code, raw), (0, expected_plan))
+                self.assertEqual((tree(self.dst), self.state.read_bytes()), before)
             self.choose(mode, threads, schedule)
             self.assertEqual(str(self.app.selectors[1].cget("state")), "disabled" if mode == "serial" else "readonly")
             self.click(self.app.preview_button)
@@ -184,6 +254,157 @@ class GUI(unittest.TestCase):
         self.assertIn("Preview failed", self.app.status.get())
         self.assertEqual(tree(self.dst), {})
         self.assertEqual(Path(str(self.state) + "2").read_bytes(), b"broken")
+
+    def test_max_threads(self):
+        count = len(os.sched_getaffinity(0))
+        self.assertEqual(available_threads(), count)
+        option = f"Max ({count})"
+        if count == 1:
+            self.assertNotIn(option, self.app.selectors[1].cget("values"))
+            return
+        self.assertIn(option, self.app.selectors[1].cget("values"))
+        (self.src / "new").write_bytes(b"max")
+        self.choose("parallel", option, "dynamic,1")
+        self.click(self.app.preview_button)
+        self.assertEqual(self.calls[-1]["env"]["OMP_NUM_THREADS"], str(count))
+        self.assertEqual(self.calls[-1]["code"], 0)
+        self.click(self.app.apply_button)
+        self.click(self.app.confirm_button)
+        self.assertEqual(self.calls[-1]["env"]["OMP_NUM_THREADS"], str(count))
+        self.assertEqual(self.calls[-1]["code"], 0)
+        self.assertEqual(tree(self.dst), tree(self.src))
+        self.assertEqual(self.state.read_bytes(), manifest(self.src, self.dst, tree(self.src)))
+        self.choose("serial")
+        self.assertEqual(str(self.app.selectors[1].cget("state")), "disabled")
+        self.click(self.app.preview_button)
+        self.assertTrue(self.calls[-1]["argv"][0].endswith("/parsync"))
+
+    def test_linux_browse(self):
+        self.click(self.app.preview_button)
+        old = self.app.preview
+        with patch("sync_gui.windows_picker_available", return_value=False):
+            with patch("sync_gui.filedialog.askdirectory", return_value="") as dialog:
+                self.click(self.app.browse_buttons[0])
+                dialog.assert_called_once_with(parent=self.root, mustexist=True)
+                self.assertEqual(self.app.preview, old)
+            replacement = self.base / "other source"
+            replacement.mkdir()
+            with patch("sync_gui.filedialog.askdirectory", return_value=str(replacement)):
+                self.click(self.app.browse_buttons[0])
+            self.assertEqual(self.app.vars[0].get(), str(replacement))
+            self.assertIsNone(self.app.preview)
+            with patch("sync_gui.filedialog.asksaveasfilename", return_value=str(self.state)) as dialog:
+                self.click(self.app.browse_buttons[2])
+                dialog.assert_called_once_with(parent=self.root, confirmoverwrite=False)
+            self.assertFalse(self.state.exists())
+
+    def test_windows_browse_bridge(self):
+        # Mock only the Windows process boundary; exercise actual Tk Browse controls.
+        win_path = "C:\\Users\\Test\\a $' café"
+        selected = self.base / "a $' café"
+        selected.mkdir()
+        manifest_path = selected / "state"
+        observed = []
+
+        def process(argv, **kwargs):
+            observed.append(argv)
+            self.assertEqual(kwargs, dict(capture_output=True, check=True,
+                                          timeout=sync_gui.PICKER_TIMEOUT if argv[0] == "powershell.exe" else 5))
+            if argv[0] == "powershell.exe":
+                script = base64.b64decode(argv[-1]).decode("utf-16-le")
+                self.assertEqual(argv[1:-1], ["-NoProfile", "-STA", "-EncodedCommand"])
+                self.assertIn("$owner.TopMost = $true", script)
+                self.assertIn("$owner.ShowInTaskbar = $true", script)
+                self.assertIn("$dialog.ShowDialog($owner)", script)
+                self.assertNotIn(win_path, script)
+                if "SaveFileDialog" in script:
+                    self.assertIn("$dialog.OverwritePrompt = $false", script)
+                    value = win_path + "\\state"
+                else:
+                    self.assertIn("FolderBrowserDialog", script)
+                    value = win_path
+                return subprocess.CompletedProcess(argv, 0, b"PARSYNC_PATH:" + base64.b64encode(value.encode("utf-8")) + b"\r\n", b"")
+            self.assertEqual(argv[:2], ["wslpath", "-u"])
+            self.assertIn(argv[2], (win_path, win_path + "\\state"))
+            linux = manifest_path if argv[2].endswith("\\state") else selected
+            return subprocess.CompletedProcess(argv, 0, os.fsencode(linux) + b"\n", b"")
+
+        self.click(self.app.preview_button)
+        with patch("sync_gui.windows_picker_available", return_value=True):
+            with patch("sync_gui.subprocess.run", side_effect=process):
+                self.app.browse_buttons[0].invoke()
+                self.assertTrue(self.app.busy)
+                self.assertEqual(str(self.app.preview_button.cget("state")), "disabled")
+                self.wait()
+                self.assertEqual(self.app.vars[0].get(), str(selected))
+                self.assertIsNone(self.app.preview)
+                self.click(self.app.browse_buttons[1])
+                self.assertEqual(self.app.vars[1].get(), str(selected))
+                self.click(self.app.browse_buttons[2])
+                self.assertEqual(self.app.vars[2].get(), str(manifest_path))
+                self.assertFalse(manifest_path.exists())
+            self.assertEqual(len(observed), 6)
+            old = self.app.vars[0].get()
+            with patch("sync_gui.subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"PARSYNC_CANCEL\r\n", b"")):
+                with patch("sync_gui.filedialog.askdirectory") as fallback:
+                    self.click(self.app.browse_buttons[0])
+                    fallback.assert_not_called()
+            self.assertEqual(self.app.vars[0].get(), old)
+            with patch("sync_gui.subprocess.run", side_effect=OSError("interop unavailable")):
+                with patch("sync_gui.messagebox.showwarning") as warning:
+                    with patch("sync_gui.filedialog.askdirectory", return_value=str(self.src)):
+                        self.click(self.app.browse_buttons[0])
+                    warning.assert_called_once()
+            self.assertEqual(self.app.vars[0].get(), str(self.src))
+        with patch.dict(os.environ, {"WSL_DISTRO_NAME": "Ubuntu"}):
+            self.assertEqual(sync_gui.windows_to_linux(r"\\wsl.localhost\Ubuntu\home\test"), "/home/test")
+            self.assertEqual(sync_gui.windows_to_linux(r"\\wsl$\Ubuntu"), "/")
+            with self.assertRaises(ValueError):
+                sync_gui.windows_to_linux(r"\\wsl.localhost\Other\home\test")
+
+    def test_picker_cancel_late_result(self):
+        self.click(self.app.preview_button)
+        old = self.app.vars[0].get()
+        old_preview = self.app.preview
+        with patch("sync_gui.windows_picker_available", return_value=True):
+            with patch("sync_gui.windows_pick", side_effect=lambda _: (time.sleep(.2), "/late")[1]):
+                self.app.browse_buttons[0].invoke()
+                self.assertTrue(self.app.busy)
+                self.assertEqual(str(self.app.cancel_button.cget("state")), "normal")
+                self.app.cancel_button.invoke()
+                self.assertFalse(self.app.busy)
+                self.assertTrue(self.app.windows_disabled)
+                self.assertEqual(self.app.preview, old_preview)
+                until = time.monotonic() + .3
+                while time.monotonic() < until:
+                    self.root.update()
+                    time.sleep(.005)
+                self.assertEqual(self.app.vars[0].get(), old)
+                self.assertFalse(self.app.busy)
+            with patch("sync_gui.filedialog.askdirectory", return_value="") as fallback:
+                self.click(self.app.browse_buttons[0])
+                fallback.assert_called_once()
+
+    def test_picker_timeout(self):
+        with patch("sync_gui.windows_picker_available", return_value=True):
+            with patch("sync_gui.windows_pick", side_effect=subprocess.TimeoutExpired("powershell.exe", 120)):
+                with patch("sync_gui.messagebox.showwarning") as warning:
+                    with patch("sync_gui.filedialog.askdirectory", return_value="") as fallback:
+                        self.click(self.app.browse_buttons[0])
+                        fallback.assert_called_once()
+                    warning.assert_called_once()
+        self.assertFalse(self.app.busy)
+        self.assertTrue(self.app.windows_disabled)
+
+    def test_picker_detection(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with patch("sync_gui.platform.release", return_value="6.6.87.2-microsoft-standard-WSL2"):
+                with patch("sync_gui.shutil.which", return_value="/available"):
+                    self.assertTrue(sync_gui.windows_picker_available())
+                with patch("sync_gui.shutil.which", return_value=None):
+                    self.assertFalse(sync_gui.windows_picker_available())
+            with patch("sync_gui.platform.release", return_value="6.8.0-generic"):
+                self.assertFalse(sync_gui.windows_picker_available())
 
     def test_real_apply_failure(self):
         (self.src / "first").write_bytes(b"first")

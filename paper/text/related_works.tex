@@ -1,0 +1,134 @@
+\section{Background and Related Work}
+\label{sec:background}
+
+\subsection{File Comparison and Version Management}
+
+Text-based file comparison identifies insertions
+and deletions between ordered sequences of lines.
+Myers' algorithm computes a shortest edit script
+with a time complexity of $O(ND)$, where $N$ is
+the combined sequence length and $D$ is the
+minimum number of insertion and deletion
+operations \cite{myers1986}.
+
+Nugroho et al.~\cite{nugroho2020} demonstrated
+that the choice between Myers and Histogram Diff
+affects code churn measurements, patch
+interpretation, and the identification of
+bug-introducing changes. Preserving comparison
+semantics is therefore important when introducing
+parallelism.
+
+Directory synchronization addresses a related
+but distinct problem: bringing a destination
+tree into agreement with a source tree.
+The rsync algorithm uses rolling checksums and
+block matching to reduce data transmission
+between machines \cite{tridgell1996}.
+Local whole-file synchronization instead
+emphasizes content comparison, selective copying,
+directory consistency, and version-state
+maintenance.
+
+\subsection{Histogram Diff Algorithm}
+
+Histogram Diff extends Patience Diff by
+considering low-frequency common elements rather
+than relying exclusively on unique matches
+\cite{git_diff,jgit_histogram}. This approach
+favors distinctive lines as anchors, reducing
+the influence of repetitive structural elements.
+
+The algorithm constructs an occurrence histogram
+from the first sequence and examines matching
+elements in the second sequence. Candidate
+matches are extended into contiguous common
+regions, and an anchor is selected according to
+occurrence frequency and region length.
+The remaining ranges are processed recursively
+on either side of the anchor. Occurrence limits
+and a fallback algorithm handle regions for
+which suitable anchors cannot be identified.
+
+This decomposition exposes potential parallelism
+between independent subproblems. However, their
+availability and computational cost depend on
+anchor selection, input repetition, and the
+distribution of edits.
+
+\subsection{Existing Parallel Approaches and Research Gap}
+
+Parallel sequence comparison has been
+investigated through bit-parallel computation
+and GPU acceleration. Kawanami and
+Fujimoto~\cite{kawanami2015} accelerated
+longest common subsequence computation by
+combining a bit-parallel formulation with GPU
+execution. Such approaches demonstrate the
+potential for intra-sequence parallelism but
+do not directly address Histogram Diff or its
+output semantics.
+
+At the file-system level, Loftus~\cite{loftus2016}
+introduced Psync, a distributed tool that
+performs file-system synchronization in parallel.
+This demonstrates the applicability of
+coarse-grained parallelism to large-scale
+directory synchronization.
+
+The inspected Histogram Diff implementations
+in Git and JGit process the subregions surrounding
+a selected anchor sequentially
+\cite{git_histogram_source,jgit_histogram_source}.
+Prior research examining Histogram Diff has
+also investigated its output characteristics
+and implications for software repository
+analysis \cite{nugroho2020}, rather than its
+parallel execution.
+
+To the best of our knowledge, no prior published
+work or publicly documented implementation has
+parallelized the recursive decomposition of
+Histogram Diff within an individual file
+comparison. This identified research gap
+motivates the principal contribution of this
+study: an intra-file parallel formulation of
+Histogram Diff using OpenMP tasks while
+preserving deterministic comparison semantics.
+
+The investigation subsequently extends to
+inter-file comparison and directory
+synchronization to examine how parallelization
+granularity influences performance when
+intra-file concurrency is constrained by
+algorithmic dependencies.
+
+\subsection{OpenMP Parallelization Strategies}
+
+OpenMP provides shared-memory programming
+constructs for task-based and loop-based
+parallelism \cite{openmp52}. Explicit tasks
+support irregular recursive computations whose
+work becomes available during execution,
+whereas worksharing loops distribute iterations
+across a thread team.
+
+Task granularity determines the balance between
+available concurrency and runtime overhead.
+Olivier~\cite{olivier2020} investigated the
+dependence of OpenMP task efficiency on task
+granularity and runtime implementation using
+irregular tree-search workloads.
+
+Static scheduling assigns iterations according
+to a predetermined distribution, whereas
+dynamic scheduling assigns chunks as workers
+become available. Guided scheduling progressively
+reduces chunk sizes to balance scheduling
+overhead against workload imbalance
+\cite{openmp52}.
+
+These trade-offs motivate the parallelization
+strategies examined in
+Sections~\ref{sec:intra_file},
+\ref{sec:inter_file}, and~\ref{sec:directory_sync}.

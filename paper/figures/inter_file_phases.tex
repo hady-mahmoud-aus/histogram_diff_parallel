@@ -1,0 +1,40 @@
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >=Latex,
+    block/.style={draw, rounded corners=1pt, align=center,
+                  minimum height=6mm, inner sep=3pt},
+    slot/.style={block, minimum width=18mm, fill=black!5,
+                 font=\scriptsize},
+    flow/.style={->, semithick},
+]
+    \node[block, text width=47mm] (manifest) at (0,0)
+        {Ordered file-pair manifest};
+
+    \foreach \phase/\y in {Preparation/-1.2,
+                          Partitioning/-2.7,
+                          Formatting/-4.2} {
+        \node[font=\footnotesize] at (0,\y+0.33) {\phase};
+        \node[slot] at (-2.1,\y-0.13) {Pair 1};
+        \node[slot] at (0,\y-0.13) {Pair 2};
+        \node at (1.05,\y-0.13) {$\cdots$};
+        \node[slot] at (2.1,\y-0.13) {Pair $N$};
+    }
+
+    \draw[flow] (manifest.south) -- (0,-0.65);
+
+    \foreach \y in {-1.95,-3.45} {
+        \draw[densely dashed] (-3.15,\y) -- (3.15,\y);
+        \node[fill=white, font=\scriptsize, inner sep=2pt]
+            at (0,\y) {Barrier};
+    }
+
+    \foreach \x in {-2.1,0,2.1} {
+        \draw[flow] (\x,-1.65) -- (\x,-1.83);
+        \draw[flow] (\x,-3.15) -- (\x,-3.33);
+    }
+
+    \node[block, text width=47mm] (emit) at (0,-5.25)
+        {Serial emission in manifest order};
+
+    \draw[flow] (0,-4.65) -- (emit.north);
+\end{tikzpicture}
